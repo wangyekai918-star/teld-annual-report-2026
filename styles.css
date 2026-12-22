@@ -1,0 +1,1529 @@
+/* 全站字体，常规与半粗分别使用原始字重。 */
+@font-face {
+  font-family:num; font-weight:400; font-display:swap;
+  src:url("assets/fonts/digits.woff2") format("woff2");
+  unicode-range:U+002C,U+002E,U+0030-0039,U+0067,U+006B;
+}
+@font-face {
+  font-family:MiSans; font-weight:400; font-display:swap;
+  src:url("assets/fonts/MiSans-Normal.woff2") format("woff2");
+}
+@font-face {
+  font-family:MiSans; font-weight:600; font-display:swap;
+  src:url("assets/fonts/MiSans-Semibold.woff2") format("woff2");
+}
+
+/* #region 基础排版、适配与调试入口 */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+/* 禁用浏览器默认蓝框。触屏返回弹窗来源时保留焦点，只对键盘导航显示提示。 */
+:focus { outline:0; }
+.keyboard-nav :focus-visible { outline:2px solid #282a30; outline-offset:2px; }
+.keyboard-nav .p9-dialog :focus-visible { outline-color:white; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-behavior: none; }
+body {
+  display: grid;
+  place-items: start center;
+  overflow-y: auto;
+  background: #000;
+  font: 400 16rem num, "MiSans", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+p, h1, h2 { margin: 0; }
+button { appearance: none; border: 0; padding: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+main {
+  --accent: #297d2b;
+  --night-yellow: #ffed29;
+  --paper: #cef4d8;
+  --start: 8.6%;
+  position: relative;
+  isolation: isolate;
+  --frame-width: min(100vw, 480px);
+  /* 左对齐文案在 375px 画板上两侧各留 20px，始终按实际画板宽度换算。 */
+  --pad: calc(var(--frame-width) * 20 / 375);
+  width: var(--frame-width);
+  height: 100vh;
+  height: 100dvh;
+  min-height: calc(var(--frame-width) * 1.62);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  color: #1b3324;
+  text-align: left;
+  background: var(--paper);
+}
+.page, canvas, .art { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.page { overflow: hidden; isolation: isolate; background: var(--paper); }
+/* 375px 画板正文 17px，按 390 宽的内部坐标等比缩放。 */
+.page p { font-family: "MiSans", sans-serif; font-size: 17.68rem; font-weight: 400; }
+.art { z-index: 0; }
+.sky-particles { position:absolute; inset:0; pointer-events:none; }
+/* 让原图自身决定高度。插画与动画共用一个靠底的等比画面。 */
+@media (min-width: 481px) and (max-height: 780px) {
+  main { --frame-width: clamp(320px, 61.5dvh, 480px); }
+}
+.stage {
+  position: absolute;
+  left: 0;
+  /* 短屏适当裁去下方虚焦草地，给树冠和文字留出距离。 */
+  bottom: min(0px, calc((100% - var(--frame-width) * 1.88) * .69));
+  width: 100%;
+  aspect-ratio: 1024 / 2218;
+  will-change: transform;
+}
+.world { display: block; width: 100%; height: auto; }
+.tall .carbon .art { background: linear-gradient(104deg, #def6d0, #bef4e1 92%); }
+.tall .carbon .stage {
+  -webkit-mask-image: linear-gradient(transparent, #000 12%);
+  mask-image: linear-gradient(transparent, #000 12%);
+}
+.short-window { touch-action: pan-y; }
+canvas { z-index: 1; }
+.value, .metric b {
+  font-variant-numeric: tabular-nums;
+  font-kerning: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: baseline;
+}
+.digit, .mark { display: inline-block; flex: none; text-align: center; width: .605em; }
+.mark { width: .255em; }
+/* 首行真实文字决定基线，动画只移动这一个数字带，结束时不换层。 */
+.digit { overflow:hidden; overflow:clip; }
+.digit-strip { display:block; position:relative; }
+.digit-strip > span { position:absolute; left:0; width:100%; }
+.digit-strip > span::before { content:attr(data-digit); }
+#mount { position:absolute; inset:0; }
+/* 各页共用年度总量的三点位置，中心距右侧至少 24px，热区为 44px。 */
+.scene-debug {
+  position: absolute; inset: 0; z-index: 9; pointer-events: none;
+  --debug-top: calc(env(safe-area-inset-top, 0px) + 10px);
+  --debug-right: max(2px, calc(5.75% - 22px), env(safe-area-inset-right, 0px));
+  color: #28332d; font: 400 14px/1.4 "MiSans", sans-serif;
+}
+.scene-debug.open, .debug-toggle { pointer-events: auto; }
+.debug-toggle {
+  position: absolute; top: var(--debug-top); right: var(--debug-right);
+  display: grid; place-items: center; width: 44px; height: 44px; opacity: .65;
+}
+.debug-toggle[aria-expanded="true"] { opacity: 1; }
+#scene-options {
+  position: absolute; top: calc(var(--debug-top) + 44px); right: max(17px, calc(var(--debug-right) + 5px));
+  width: max-content; min-width: 156px; max-width: calc(100% - 40px);
+  max-height:calc(100% - var(--debug-top) - 64px); overflow:auto;
+  overscroll-behavior:contain; touch-action:pan-y;
+  border-radius: 9px; background: white; box-shadow: 0 2px 12px #10291c1a;
+}
+#scene-options button {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px;
+  padding: 6px 14px; text-align: left;
+}
+#scene-options button + button { border-top: 1px solid #0000000c; }
+#scene-options button::after {
+  content: ""; flex: none; width: 10px; height: 5px; margin: -3px 1px 0 auto;
+  border: solid transparent; border-width: 0 0 1.5px 1.5px; transform: rotate(-45deg);
+}
+#scene-options button[aria-pressed="true"]::after { border-color: currentColor; }
+#scene-options .debug-long { justify-content:space-between; min-height:48px; }
+#scene-options .debug-long::after, #scene-options .debug-stepper button::after { content:none; }
+.debug-count-row {
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  min-height:48px; padding:0 14px; font-size:14px; white-space:nowrap;
+}
+#scene-options > button + .debug-count-row, #scene-options .debug-count-row + .debug-long { border-top:1px solid #0000000c; }
+.debug-stepper { display:flex; align-items:center; }
+#scene-options .debug-stepper button {
+  justify-content:center; width:36px; min-height:40px; padding:0; color:#27343b;
+  font:400 21px/1 system-ui,sans-serif; background:#f1f4f7; border:4px solid white; border-inline-width:2px;
+  border-radius:11px; background-clip:padding-box;
+}
+#scene-options .debug-stepper button:disabled { color:#c3cad3; cursor:default; }
+#scene-options .debug-stepper button:not(:disabled):active { background-color:#dfe7f0; }
+.debug-stepper output { width:32px; text-align:center; font:600 16px/1 MiSans,sans-serif; font-variant-numeric:tabular-nums; }
+.debug-long i { width:40px; height:24px; padding:3px; background:#cbd1da; border-radius:15px; }
+.debug-long i::before { content:""; display:block; background:white; border-radius:50%; width:18px; height:18px; box-shadow:0 1px 2px #26354c24; }
+.debug-long[aria-checked=true] i { background:#2178f3; }
+.debug-long[aria-checked=true] i::before { transform:translateX(16px); }
+@media (prefers-reduced-motion:no-preference) {
+  .debug-long i { transition:background-color .18s; }
+  .debug-long i::before { transition:transform .18s ease-out; }
+}
+.keyboard-nav .scene-debug button:focus-visible { outline: 2px solid #297d2b; outline-offset: 1px; }
+.next {
+  position: absolute; z-index: 6; left: 50%; transform: translateX(-50%);
+  display: grid; place-items: center;
+  --icon-size: 28px;
+  --hit-height: 47rem;
+  /* 图标下沿离底 24px，点击区域仍以图标为中心。 */
+  bottom: calc(24px - (var(--hit-height) - var(--icon-size)) / 2);
+  min-width: 104rem; height: var(--hit-height); color: white;
+}
+.next svg {
+  display: block; width: var(--icon-size); height: var(--icon-size);
+  filter: drop-shadow(0 1rem 4rem #2a173eab);
+}
+.next path { animation: lift 2.6s cubic-bezier(.42,0,.58,1) infinite backwards; }
+@keyframes lift {
+  0%, 100% { transform: translateY(3px); }
+  50% { transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+/* #endregion */
+
+/* #region 加载页 */
+/* 云端起航。飞行轨迹只跟时间有关，下载进度只影响下方读数。 */
+#app[data-page="loading"] { min-height:0; --paper:#a5d9fc; }
+#bill-loading {
+  position:absolute; inset:0; z-index:20; overflow:hidden; isolation:isolate;
+  --u:min(calc(var(--frame-width) / 375), .16vh);
+  background:linear-gradient(173deg,#65bcf3,#a5d9fc 37%,#ffe0be 83%,#fff0d6);
+  font:600 calc(17 * var(--u))/1.48 MiSans,"PingFang SC",sans-serif;
+  color:#71432e; text-align:center;
+  -webkit-text-size-adjust:100%;
+}
+#bill-loading::after {
+  content:""; position:absolute; inset:0; background-image:var(--sky-grain);
+  opacity:.048; pointer-events:none;
+}
+@supports(height:1dvh){#bill-loading { --u:min(calc(var(--frame-width) / 375), .16dvh); }}
+.loading-sky { position:absolute; inset:0; pointer-events:none; }
+.loading-sky img { display:block; width:100%; height:auto; }
+.loading-flight {
+  position:absolute; left:50%; top:20%; width:calc(105 * var(--u));
+  margin-left:calc(-52.5 * var(--u)); transform-origin:50% 85%;
+}
+.loading-flight img { transform-origin:50% 85%; }
+.loading-sky .loading-cloud { position:absolute; }
+.loading-sky .far { width:25%; left:76%; top:17%; opacity:.77; }
+.loading-sky .edge { width:23%; left:7%; top:23%; opacity:.68; }
+.loading-sky .near { width:53%; left:-16%; top:36%; }
+.loading-sky .right { width:52%; left:65%; top:44%; }
+.loading-sky .bottom { width:90%; left:-27%; top:74%; }
+.loading-sky .bank { width:98%; left:26%; top:74%; }
+.loading-content {
+  position:absolute; top:60%; left:0; width:100%; z-index:1;
+  display:grid; justify-items:center;
+}
+.loading-meter { white-space:nowrap; }
+#bill-loading output {
+  display:flex; align-items:baseline; gap:calc(2 * var(--u));
+  font:400 calc(40 * var(--u))/1.12 num,sans-serif;
+  font-variant-numeric:tabular-nums; font-kerning:none;
+}
+#bill-loading small { font:600 .58em/1 MiSans,sans-serif; }
+#bill-loading p { margin-top:calc(9 * var(--u)); letter-spacing:.04em; color:#7f553c; }
+#bill-loading button { margin-top:14px; padding:10px 25px; border-radius:99px; background:#71432e; color:white; }
+#bill-loading:has(button:not([hidden])) .loading-content { top:57%; }
+@media (prefers-reduced-motion:no-preference) {
+  .loading-sky, .loading-content { animation:sky-reveal .32s ease-out both; }
+  /* 外层单次起飞，内层持续小幅浮动。两层都只改 transform，无需逐帧排版。 */
+  #bill-loading .loading-flight { animation:sky-ascent 3.8s cubic-bezier(.31,.16,.32,1) both; }
+  #bill-loading .loading-flight img { animation:sky-hover 5.6s ease-in-out infinite; }
+  #bill-loading .loading-cloud { animation:sky-current 7.6s ease-in-out infinite alternate; }
+  #bill-loading .loading-sky .edge { animation-duration:8.8s; animation-delay:-3.2s; }
+  #bill-loading .loading-sky .near { animation-duration:6.8s; animation-delay:-1.8s; }
+  #bill-loading .loading-sky .right { animation-duration:7.9s; animation-direction:alternate-reverse; }
+  #bill-loading .loading-sky .bottom { animation-duration:10.2s; animation-delay:-4.2s; }
+  #bill-loading .loading-sky .bank { animation-duration:9.1s; animation-direction:alternate-reverse; }
+}
+@keyframes sky-reveal { from {opacity:0} to {opacity:1} }
+@keyframes sky-ascent {
+  from { transform:translate3d(0,16vh,0); transform:translate3d(0,16dvh,0); }
+  to { transform:translate3d(0,0,0); }
+}
+@keyframes sky-hover {
+  0%,100% { transform:translate3d(-1%,0,0) rotate(-3deg); }
+  27% { transform:translate3d(1.5%,-3%,0) rotate(1deg); }
+  53% { transform:translate3d(2%,-.7%,0) rotate(3.5deg); }
+  78% { transform:translate3d(0,2%,0) rotate(-1deg); }
+}
+@keyframes sky-current {
+  from { transform:translate3d(-4%,-6%,0); }
+  to { transform:translate3d(5%,9%,0); }
+}
+/* #endregion */
+
+/* #region P1 封面与授权 */
+/* P1 与设计画板共用 375 宽坐标。远景、前景和充电线始终一起等比裁切。 */
+/* 特别短的窗口按高度限制画板宽度，避免按钮盖住充电线。320 × 568 及更长的手机保持满宽。 */
+#app[data-page="cover"] {
+  --paper:#77bdfb;
+  --frame-width:min(100vw,480px,56.4dvh);
+  min-height:0;
+}
+.cover {
+  --c:calc(var(--frame-width) / 375);
+  --bottom-inset:env(safe-area-inset-bottom,0px);
+  --ease-out:cubic-bezier(.2,.79,.21,1);
+  font-family:MiSans,sans-serif;
+  color:white;
+  pointer-events:auto;
+  background:#77bdfb;
+  -webkit-text-size-adjust:100%;
+}
+.cover img { display:block; pointer-events:none; }
+/* 从后到前为天空、标题、雨棚。透明前景直接遮住上浮中的文字。 */
+.cover-sky, .cover-foreground {
+  position:absolute; left:0; top:var(--scene-top);
+  width:max(100%, calc(100dvh * 898 / 2168)); aspect-ratio:898 / 2168;
+}
+.cover-sky { transform-origin:20% 60%; object-fit:cover; }
+.cover-foreground > img { width:100%; height:100%; object-fit:cover; }
+.cover-heading {
+  position:absolute; top:max(var(--heading-top), env(safe-area-inset-top,0px));
+  left:calc(50% + var(--c) * .5); transform:translateX(-50%);
+  width:var(--heading-width); pointer-events:none;
+}
+.cover-brand { width:var(--brand-width); height:auto; margin:0 auto; }
+/* 375 画板上标志中心为 188，标题中心为 187。两行和星星都按原图 1776 × 1023 定位。 */
+.cover-title {
+  position:relative; left:calc(-1 * var(--c)); width:100%; aspect-ratio:300 / 173;
+  --year-height:calc(100% * 668 / 1023);
+}
+.cover-year { position:absolute; inset:0; }
+.cover-digits { width:100%; height:var(--year-height); }
+.cover-caption { position:absolute; top:var(--year-height); left:0; width:100%; height:calc(100% - var(--year-height)); }
+.cover-star {
+  position:absolute; width:calc(100% * 168 / 1776); height:auto;
+  transform-origin:center; pointer-events:none;
+}
+.cover-star-left { left:calc(100% * 393 / 1776); top:calc(100% * 38 / 1023); }
+.cover-star-right { left:calc(100% * 1168 / 1776); top:calc(100% * 47 / 1023); }
+/* 和前景共用原图坐标，线缆和流光不会因缩放或宽高取整产生相对位移。 */
+.cover-wire { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+.cover-actions {
+  position:absolute; bottom:0; left:0; right:0;
+  padding:calc(20 * var(--c)) calc(24 * var(--c)) max(var(--bottom-inset),var(--foot-space));
+  background:linear-gradient(#0000,#0000004d);
+  display:grid; gap:var(--action-gap); justify-items:center;
+}
+.cover-cta {
+  display:flex; align-items:center; justify-content:center; gap:calc(4 * var(--c)); color:white;
+  width:100%; height:max(44px,calc(56 * var(--c))); border-radius:100vmax;
+  background:#000; font:600 calc(18 * var(--c))/1.1112 MiSans,sans-serif;
+}
+.cover-start { height:max(44px,var(--button-height)); }
+.cover-cta img, .cover-close img { width:calc(16 * var(--c)); height:auto; }
+.cover-consent {
+  position:relative; display:flex; cursor:pointer; justify-content:center; align-items:center;
+  font-size:calc(14 * var(--c)); line-height:calc(19 * var(--c)); gap:calc(4 * var(--c));
+  width:100%; white-space:nowrap;
+}
+.cover-consent input {
+  position:absolute; margin:0; width:100%; height:max(36px,calc(100% + var(--action-gap) + 10px));
+  opacity:0; cursor:pointer; touch-action:manipulation;
+}
+.cover-check {
+  display:grid; position:relative; width:calc(14 * var(--c)); aspect-ratio:1;
+  border-radius:50%; box-shadow:inset 0 0 0 calc(1.02 * var(--c)) white; pointer-events:none;
+}
+.cover-check img { width:100%; height:auto; opacity:0; transform:scale(.6); }
+.cover-consent input:checked + .cover-check { box-shadow:none; }
+.cover-consent input:checked + .cover-check img { opacity:1; transform:none; }
+.keyboard-nav .cover-consent:focus-within { outline:2px solid white; outline-offset:3px; border-radius:6px; }
+.keyboard-nav .cover-cta:focus-visible { outline-color:white; box-shadow:0 0 0 5px #272727; }
+.cover-dialog {
+  position:fixed; inset:0; width:var(--frame-width); height:100vh; height:100dvh;
+  max-width:none; max-height:none; padding:0; margin:auto; border:0; background:transparent;
+  color:black; font-family:MiSans,sans-serif; overflow:hidden; overflow:clip;
+}
+.cover-dialog::backdrop { background:transparent; }
+.cover-scrim { position:absolute; inset:0; background:#0006; }
+/* 将位移限制在底部窗口内，避免 iOS 将移出屏幕的面板计入 dialog 的滚动高度。
+   窗口本身不拦截点击，面板尚未升起的区域仍由遮罩接收点击。 */
+.cover-sheet-window {
+  position:absolute; inset:auto 0 0; overflow:hidden; overflow:clip; pointer-events:none;
+}
+.cover-sheet {
+  pointer-events:auto; width:100%; max-height:100vh; max-height:100dvh;
+  overflow:auto; overscroll-behavior:contain;
+  touch-action:pan-y; background:white; border-radius:calc(24 * var(--c)) calc(24 * var(--c)) 0 0;
+  padding-bottom:calc(16 * var(--c) + max(34 * var(--c),var(--bottom-inset)));
+}
+.cover-message { position:relative; padding:calc(16 * var(--c)); text-align:center; }
+.cover-message h2 { font:600 calc(18 * var(--c))/calc(24 * var(--c)) MiSans,sans-serif; }
+.cover-message p {
+  margin-top:calc(12 * var(--c)); color:black;
+  font:400 calc(14 * var(--c))/calc(19 * var(--c)) MiSans,sans-serif;
+}
+.cover-close {
+  position:absolute; top:calc(28 * var(--c) - 22px); right:calc(24 * var(--c) - 22px);
+  width:44px; height:44px; display:grid; place-items:center;
+}
+.cover-accept { margin:calc(16 * var(--c)) var(--pad) 0; width:calc(100% - 2 * var(--pad)); }
+@media (prefers-reduced-motion:no-preference) {
+  .cover-star-left { animation:cover-sway 3.4s ease-in-out infinite; }
+  .cover-star-right { animation:cover-sway 3.95s ease-in-out -1.15s infinite reverse; }
+  .cover-cta img { animation:cover-point .72s ease-in-out infinite alternate; }
+  .cover.authorizing .cover-star,.cover.authorizing .cover-start img { animation-play-state:paused; }
+  .cover-check img { transition:opacity .14s,transform .23s var(--ease-out); }
+}
+@keyframes cover-sway {
+  0%,100% { transform:translateY(-3%) rotate(-12deg); }
+  50% { transform:translateY(-26%) rotate(14deg); }
+}
+@keyframes cover-point {
+  from { transform:translateX(-4%); }
+  to { transform:translateX(25%); }
+}
+@media (prefers-reduced-motion:reduce) {
+}
+/* #endregion */
+
+/* #region P7 节能减排 */
+.scene, header, .facts { position: absolute; z-index: 2; inset-inline: var(--pad); }
+.scene {
+  top: var(--start); display: flex; align-items: center;
+  font-size: 34rem; font-weight: 600; line-height: 1.2; letter-spacing: .45rem; color: var(--accent);
+}
+.scene:after {
+  content: ''; width: 24rem; height: 22rem; margin: -25rem 0 0 3rem;
+  filter: brightness(.68) saturate(2) hue-rotate(31deg);
+  background: center/contain no-repeat url("data:image/svg+xml,%3Csvg viewBox='0 0 27 23' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M4 12L5 3M10 15L20 5M14 21L23 18' stroke='%23fff577' stroke-width='3.1' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+header { top: calc(var(--start) + 63rem); line-height: 1.5; }
+.carbon .intro, .carbon .caption { letter-spacing: .22rem; }
+.carbon .number { display: flex; align-items: baseline; white-space: nowrap; margin: 3rem 0; gap: 8rem; line-height: 1.07; }
+.carbon .value { font: 62rem/1.1 num, sans-serif; color: var(--accent); }
+.carbon .unit { font-size: 24rem; font-weight: 600; color: var(--accent); }
+.facts { top: calc(var(--start) + 194rem); line-height: 1.65; }
+.metric {
+  display: inline-flex; align-items: baseline;
+  line-height: 1.6; gap: 4rem; min-height: 37rem;
+  letter-spacing: .23rem; white-space: nowrap;
+}
+.metric b { color: var(--accent); font: 23rem/1.27 num, sans-serif; letter-spacing: 0; }
+.metric small { color: var(--accent); font: 1em num, sans-serif; margin-left: -1rem; }
+/* 以内容区而非外部窗口的宽高比选择间距。 */
+main.compact { --start: 6.7%; }
+.compact header { top: calc(var(--start) + 54rem); }
+.compact .facts { top: calc(var(--start) + 177rem); }
+.compact .carbon .value { font-size: 55rem; }
+main.dense { --start: 5.2%; }
+.dense header { top: calc(var(--start) + 48rem); }
+.dense .facts { top: calc(var(--start) + 171rem); }
+/* #endregion */
+
+/* #region P2 陪伴起点 */
+/* 与 P7 共用 390 宽度单位，原始行李箱设计宽 375。 */
+main[data-page=journey] { --paper:#daf7f2; }
+.journey { --paper:#daf7f2; --accent:#006e71; color:#183e45; --start:8.4%; }
+.journey .art { background:linear-gradient(90deg,#eefcee,#c3f2f6); }
+/* 入场 transform 结束后，草地画布仍留在插画内，保持图层顺序。 */
+.journey .stage { aspect-ratio:1024 / 2688; bottom:var(--crop,0px); transform-origin:50% 79%; will-change:auto; isolation:isolate; }
+.journey .stage img { display:block; pointer-events:none; }
+.journey .stage .world { width:100%; height:auto; }
+.journey .stage .layer, .journey .stage .strip { width:100%; aspect-ratio:1024/1536; position:absolute; left:0; bottom:0; }
+.journey .stage .prop { position:absolute; height:auto; }
+.journey .copy { position:absolute; top:max(var(--start),calc(env(safe-area-inset-top,0px) + 7px)); inset-inline:var(--pad); z-index:3; white-space:nowrap; }
+.journey h1 { font:600 27.04rem/37.44rem MiSans,sans-serif; color:var(--accent); }
+.journey .copy p { line-height:26rem; letter-spacing:0.1872rem; }
+.journey .intro { margin-top:6.24rem; }
+.journey .since { margin-top:24.96rem; }
+.journey .number { display:flex; align-items:baseline; margin:1.04rem 0 0; gap:8.32rem; color:var(--accent); }
+.journey .value { font:64.48rem/1.12 num,sans-serif; }
+.journey .unit { font:600 24.96rem/1 MiSans,sans-serif; }
+.journey .copy .wish { margin-top:12.48rem; letter-spacing:0.2496rem; }
+.compact .journey { --start:6.5%; }
+.dense .journey { --start:5.3%; }
+.compact .journey .since { margin-top:18.72rem; }
+.dense .journey .since { margin-top:12.48rem; }
+.dense .journey .copy .wish { margin-top:7.28rem; }
+.journey .sky { transform:translateY(var(--sky-y,0px)); }
+.cloud { left:8.4%; top:20.1%; width:19%; animation:cloud 17s ease-in-out infinite alternate; }
+.puff { left:86.5%; top:12.9%; width:10.8%; animation:cloud 14s -5s ease-in-out infinite alternate-reverse; }
+.balloon { left:63.7%; top:9%; width:18%; transform-origin:50% 32%; animation:drift 8.6s ease-in-out infinite; }
+@keyframes cloud { from {transform:translate3d(-13%,5%,0);} to {transform:translate3d(18%,-6%,0);} }
+@keyframes drift {
+  0%,100% { transform:translate3d(-2%,1%,0) rotate(3deg); }
+  47% { transform:translate3d(6%,-9%,0) rotate(-3deg); }
+  76% { transform:translate3d(2%,-4%,0) rotate(-1deg); }
+}
+.roadway { position:absolute; width:100%; left:0; top:46%; height:19%;
+  clip-path:polygon(8% 4%,91% 4%,93.5% 92%,6% 92%);
+  -webkit-mask-image:linear-gradient(90deg,transparent 6%,black 13.5%,black 86.6%,transparent 93.8%);
+  mask-image:linear-gradient(90deg,transparent 6%,black 13.5%,black 86.6%,transparent 93.8%); }
+.vehicle { position:absolute; width:15.65%; aspect-ratio:294/168; left:0; top:0; transform-origin:50% 98%; }
+.vehicle .bodywork { width:100%; position:relative; transform-origin:50% 81%; }
+@media (prefers-reduced-motion: no-preference) {
+  .vehicle .bodywork { will-change:transform; }
+}
+.vehicle::before { content:''; position:absolute; left:4%; bottom:-4%; width:98%; height:19%; background:radial-gradient(ellipse closest-side,rgba(43,26,8,.8),transparent); }
+.fir { width:17.3%; left:3.5%; bottom:34.2%; transform-origin:50% 96%; }
+.pine { width:14.5%; right:4.4%; bottom:34.2%; transform-origin:50% 96%; }
+.forest-edge:before, .forest-edge:after { content:''; position:absolute; bottom:33.1%; left:5%; width:16%; height:3.6%; background:radial-gradient(ellipse closest-side,#573d09b8,transparent); }
+.forest-edge:after { left:81%; }
+.cloudlet { position:absolute; width:3.35%; left:69.4%; top:45%; animation:chimney 3.9s ease-out infinite both; opacity:0; }
+.cloudlet:nth-child(2) { animation-delay:-1.3s; }
+.cloudlet:nth-child(3) { animation-delay:-2.6s; }
+@keyframes chimney {
+  0% {opacity:0; transform:translate3d(0,50%,0) scale(.4);}
+  15% {opacity:.78;}
+  62% {opacity:.46;}
+  100% {opacity:0; transform:translate3d(-156%,-240%,0) scale(1.48);}
+}
+
+/* 从原画的 (342,932) 定位到溪流，随场景等比缩放。 */
+.journey .river {
+  inset:auto; left:33.3984375%; top:60.67708333%;
+  width:26.171875%; height:8.33333333%; z-index:0;
+}
+.journey .grass-frame { position:absolute; width:100%; bottom:0; left:0; aspect-ratio:390/844; }
+.vehicle .wheel { position:absolute; top:62.2%; width:21.05%; aspect-ratio:1; }
+.wheel.rear { left:9%; }
+.wheel.front { left:69.58%; }
+.wheel img { width:100%; height:100%; }
+.wheel::after { content:''; position:absolute; inset:39%; border-radius:50%; background:radial-gradient(circle at 36% 23%,#fffbe1,#beab94 50%,#705239 88%); }
+/* #endregion */
+
+/* #region P3 年度总量 */
+main[data-page=total], .total { --paper:#d6f3f3; }
+/* 暖灰油墨略透出纸纹，只调整前景色，不对票面加滤镜。 */
+.total { color:rgba(53,43,36,.89); --accent:rgba(42,35,30,.88); }
+.total .stage { isolation:isolate; bottom:0; }
+.total .world { position:absolute; bottom:0; left:0; }
+.total .art { background:linear-gradient(100deg,#fff8d3,#88e0f5); }
+.total .bill-sky { position:absolute; inset:0 0 var(--feed); overflow:hidden; }
+.total .mist { position:absolute; animation:receipt-drift 12s ease-in-out infinite alternate; }
+/* 左云盖住小票的空白边，右云留在纸后。最向内时云的右缘在 17.2%，正文从 18.43% 开始。 */
+.total .west { z-index:3; width:23%; top:18%; left:-7.4%; --drift:7%; animation-delay:-7.5s; }
+.total .east { width:18%; top:54%; right:-4%; animation-delay:-6s; animation-duration:10s; }
+@keyframes receipt-drift {
+  from {transform:translate3d(calc(-1 * var(--drift,10%)),-4%,0)}
+  to {transform:translate3d(var(--drift,10%),4%,0)}
+}
+.total .paper-tray {
+  position:absolute; z-index:2; left:0; right:0; bottom:var(--feed); top:0; overflow:hidden;
+  --clearance:max(6.8%, env(safe-area-inset-top,0px) + 5px, 100% - var(--max-slip));
+}
+.total .slip {
+  position:absolute; width:77%; left:11.5%; top:var(--clearance); bottom:0;
+}
+/* 票面与投影共用侧边缺口，顶部锯齿由独立纸边绘制。 */
+.total .paper-depth {
+  position:absolute; inset:0; transform:translate(1rem,2rem);
+  filter:blur(3rem); pointer-events:none;
+}
+.total .paper-depth::before {
+  content:''; position:absolute; inset:0; background:#61401d25;
+}
+.total .paper-depth::before, .total .ticket {
+  clip-path:var(--ticket-shape);
+}
+.total .ticket {
+  position:relative; width:100%; height:100%; padding:0 9%;
+  display:grid; grid-template-rows:28% 35% 18.4% 18.6%;
+}
+.total .paper-rim {
+  position:absolute; left:0; top:0; width:100%; height:2.5%; overflow:hidden;
+  contain:paint; pointer-events:none;
+}
+.total .paper-rim i {
+  position:absolute; inset:0; opacity:0;
+  background:radial-gradient(ellipse 44% 98% at 50% 12%,#a677313b,transparent 70%);
+}
+.total .ticket, .total .paper-rim {
+  background-color:#fffcef;
+  background-image:linear-gradient(96deg,#fffefa4d,#fffdf775 43%,#fce4b11a),var(--stock);
+  background-size:100% 100%,144rem 144rem;
+}
+.total .paper-tray::after {
+  content:''; position:absolute; pointer-events:none; left:11.5%; width:77%; bottom:0; height:14rem;
+  background:linear-gradient(to top,#65370d78 0,#a6692140 15%,#c8832f14 46%,transparent);
+}
+.total .ticket-top,.total .ticket-rows,.total .ticket-end {
+  display:flex; flex-direction:column; position:relative; white-space:nowrap;
+}
+.total .ticket-top,.total .ticket-end { align-items:center; justify-content:center; }
+.total .ticket-top { gap:13rem; padding-top:6rem; }
+.total .ticket-lead {
+  display:flex; line-height:1.45; align-items:center; gap:14rem;
+}
+.total .ticket-lead::before,.total .ticket-lead::after {
+  content:''; width:19rem; height:1.5rem; border-radius:1rem; background:#e0a442;
+}
+.total .energy-line {
+  display:flex; align-items:baseline; justify-content:center; gap:6.24rem;
+  font:600 24.96rem/1 MiSans,sans-serif; color:var(--accent);
+}
+.total .value { font:400 24.96rem/1.1 num,sans-serif; color:var(--accent); }
+.total .ticket-rows { justify-content:space-evenly; }
+.total .ticket-rows p {
+  display:flex; justify-content:space-between; align-items:baseline; line-height:1.33;
+}
+.total .ticket-rows p > span + span { display:inline-flex; gap:3.5rem; align-items:baseline; }
+.total .ticket-rows::before,.total .ticket-end::before {
+  content:''; height:1px; position:absolute; left:0; right:0; top:0;
+  background:repeating-linear-gradient(to right,#aa947084 0 4rem,transparent 4rem 8rem);
+}
+.total .ticket-end p { line-height:1.54; text-align:center; padding-bottom:4rem; }
+/* 机身原图保持全亮。出纸时依次揭开四格，停稳后间歇提亮，无熄灭帧。 */
+.total .segment {
+  position:absolute; top:84.2635%; width:6.383%; height:2.645%;
+  transform:translate(-50%,-50%);
+}
+.total .segment::before {
+  content:''; position:absolute; inset:0; opacity:0; border-radius:38%;
+  background:radial-gradient(ellipse at center,#18431ee0 0%,#18431ec9 55%,transparent 77%);
+  animation:segment-on .24s ease-in-out var(--on) backwards;
+}
+.total .segment:nth-of-type(1) { left:41%; --on:.32s; }
+.total .segment:nth-of-type(2) { left:47%; --on:.545s; }
+.total .segment:nth-of-type(3) { left:53%; --on:.77s; }
+.total .segment:nth-of-type(4) { left:59%; --on:.995s; }
+@keyframes segment-on { from {opacity:1} to {opacity:0} }
+
+@media (prefers-reduced-motion:reduce) { .total .segment::before { animation:none; } }
+@media (prefers-reduced-motion:no-preference) {
+  .total .segment::after {
+    content:''; position:absolute; inset:13% 12%; border-radius:32%; opacity:0;
+    background:radial-gradient(ellipse,#fffef2e6 7%,#f5ffbf9e 60%,#e9ffae2e 87%,transparent);
+    box-shadow:0 0 6rem 2rem #cbff70a6;
+    animation:full-charge 2.5s ease-in-out calc(1.584s + var(--on)) infinite;
+  }
+}
+/* 单格保持原来的 476ms 提亮、680ms 回落。叠加三段 225ms 的错峰，两轮之间停 669ms。 */
+@keyframes full-charge {
+  0%,46.24%,100% {opacity:0}
+  19.04% {opacity:.88}
+}
+/* #endregion */
+
+/* #region P3 暂无足迹 */
+main[data-page=station], .station { --paper:#1e128e; }
+main[data-page=station] .debug-toggle { color:#fff; }
+.station { --accent:var(--night-yellow); color:#fff; }
+.station .art { background:var(--paper); }
+.station .stage { bottom:auto; }
+.station .skyline { position:absolute; top:var(--city-y); width:100%; height:58.52119%; }
+.station .dusk { display:block; width:100%; height:auto; }
+.station .world { position:absolute; bottom:0; }
+.station-copy {
+  position:absolute; z-index:2; inset-inline:var(--pad); top:max(7.85%, calc(env(safe-area-inset-top,0px) + 6px));
+  white-space:nowrap;
+}
+.station h1 { font:600 29.12rem/1.33 MiSans,sans-serif; }
+.station-copy p { line-height:26rem; }
+.station .intro { margin-top:8rem; }
+.station .network { margin-top:29rem; }
+.station .number, .station .coverage, .station .coverage > span {
+  display:flex; align-items:baseline;
+}
+/* 数字挂载前预留完整行高，让首次进入和旋转屏幕时的天际线位置一致。 */
+.station .number { min-height:70.928rem; margin:2rem 0 0; gap:6rem; color:var(--accent); font:600 27rem/1 MiSans,sans-serif; }
+.station .number .value { font:64.48rem/1.1 num,sans-serif; }
+.station .coverage { margin-top:7rem; }
+.station .coverage .value { color:var(--accent); margin:0 3.15rem; font:var(--coverage-size,21.84rem)/1.18 num,sans-serif; }
+.compact .station-copy { top:max(6.3%,calc(env(safe-area-inset-top,0px) + 5px)); }
+.compact .station .network { margin-top:20rem; }
+.dense .station-copy { top:max(5.1%,calc(env(safe-area-inset-top,0px) + 5px)); }
+.dense .station .intro { margin-top:4rem; }
+.dense .station .network { margin-top:13rem; }
+.dense .station .coverage { margin-top:3rem; }
+
+/* 窗灯跟随天际线等比定位。 */
+.windows { position:absolute; opacity:0; animation:city-evening 8.7s ease-in-out infinite backwards; }
+.windows.west { left:10.9375%; top:79.19877%; width:8.69141%; animation-delay:.1s; }
+.windows.east { left:91.015625%; top:65.40832%; width:6.640625%; animation-delay:1.12s; animation-duration:11.8s; }
+@keyframes city-evening { 0%,100%{opacity:.84} 11%,65%{opacity:0} 81%{opacity:.62} }
+
+/* 点亮后露出原图，反光和灯口使用同一时间轴，不对整幅插画做滤镜。 */
+.station .left { --at:.64s; }
+.station .right { --at:.93s; }
+.downlight { position:absolute; top:56.537421%; width:17.578125%; height:5.951307%; }
+.downlight.left { left:30.078125%; }
+.downlight.right { left:59.960938%; }
+.downlight img { display:block; width:100%; height:100%; opacity:0; }
+.reflection { position:absolute; top:75.02254%; width:34.1796875%; opacity:0; }
+.reflection.left { left:15.234375%; }
+.reflection.right { left:49.31640625%; }
+@media (prefers-reduced-motion:no-preference) {
+  .downlight img, .reflection { animation:station-lit .52s cubic-bezier(.27,0,.21,1) var(--at) backwards; }
+  .downlight::after {
+    content:''; position:absolute; inset:0; opacity:0;
+    background:radial-gradient(ellipse at center,#fffde6 0 16%,#ffe392aa 28%,#ffcf5f38 48%,transparent 71%);
+    animation:lamp-warm 4.5s ease-in-out var(--at) infinite;
+  }
+}
+@keyframes station-lit { from{opacity:1} to{opacity:0} }
+@keyframes lamp-warm { 0%,100%{opacity:0} 16%{opacity:.63} 57%{opacity:.19} 80%{opacity:.33} }
+.station-actions {
+  position:absolute; z-index:3; left:var(--pad); right:var(--pad);
+  bottom:max(33rem,env(safe-area-inset-bottom,0px));
+  display:grid; justify-items:center; gap:7rem; font:400 17.68rem/1.35 MiSans,sans-serif;
+}
+.station-actions > * { pointer-events:auto; display:grid; place-items:center; min-height:44px; }
+/* 按账单显示宽度相对 375px 画板换算，避免短屏高度影响按钮宽度和次操作字号。 */
+.station-actions .charge {
+  width:calc(var(--frame-width) * 200 / 375); height:54.08rem; border-radius:44rem;
+  background:linear-gradient(180deg,#fffaf0,#ffefcf); color:#2c3964;
+  font-weight:600; text-decoration:none; box-shadow:inset 0 1px 0 #fffc, 0 4rem 14rem #30214326;
+}
+.station-actions .finish {
+  padding:0 22rem; height:45.76rem; color:white; font-size:calc(var(--frame-width) * 16 / 375);
+  font-weight:400; text-shadow:0 1px 3px #110f365c;
+}
+.keyboard-nav .station-actions > :focus-visible { outline:2px solid white; outline-offset:3px; }
+.dense .station-actions { bottom:max(19rem,env(safe-area-inset-bottom,0px)); gap:3rem; }
+@media (max-width:355px) and (min-aspect-ratio:5/9) {
+  .dense .station-actions { bottom:max(14rem,env(safe-area-inset-bottom,0px)); gap:1rem; }
+}
+
+/* 每个区域一颗实心星、一颗柔光星。实心星不用滤镜、投影或半像素位移。 */
+.station-stars, .station-stars > div { position:absolute; left:0; top:0; width:100%; }
+.station-stars { height:100%; overflow:hidden; }
+.station-stars i {
+  position:absolute; width:var(--size); height:var(--size); margin:calc(var(--size) / -2);
+  background:radial-gradient(circle,#fffef9 0 9%,#fff9f3c2 15%,#f2deff66 32%,#c9afff22 46%,transparent 67%);
+  opacity:0;
+}
+.station-stars i.pin {
+  width:4px; height:4px; margin:-2px; background:white;
+  clip-path:circle(calc(var(--size) / 2));
+}
+/* 轨道只在视口变化时确定方向，动画在轨道内平移，头部不随尾迹拉伸。 */
+.station-stars .meteor {
+  position:absolute; left:61%; top:78%; width:var(--travel); height:1px;
+  transform-origin:left center; transform:rotate(var(--angle)); --start:1.95s;
+}
+.station-stars > div:first-child .meteor { top:84%; left:45%; --start:9.5s; }
+.station-stars .meteor b {
+  position:absolute; inset:0; display:block; opacity:0;
+  animation:station-shoot 15s linear var(--start) infinite;
+}
+.station-stars .meteor b::before {
+  content:''; position:absolute; top:-1px; left:-1px; width:3px; height:3px;
+  background:#fffbe8; border-radius:50%; box-shadow:0 0 4px 1px #fff2d6,0 0 9px 2px #8fc1ff99;
+}
+.station-stars .meteor b::after {
+  content:''; position:absolute; left:0; top:0; width:45%; height:1px;
+  background:linear-gradient(to right,#fffcf1,#c3dfffad 24%,#b6d7ff40 61%,transparent);
+  transform-origin:left center; animation:station-trail 15s linear var(--start) infinite;
+}
+@keyframes station-shoot {
+  0% {opacity:0; transform:translate3d(100%,0,0)}
+  1.65% {opacity:.96}
+  4.75% {opacity:.79}
+  7.55%,100% {opacity:0; transform:translate3d(0,0,0)}
+}
+@keyframes station-trail {
+  0% {transform:scaleX(.18)}
+  4% {transform:scaleX(1)}
+  7.55%,100% {transform:scaleX(.28)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .station-stars i { opacity:.74 !important; }
+  .station-stars i.pin { opacity:1 !important; }
+  .station-stars .meteor, .station-stars i + i { display:none; }
+  .station-stars .meteor b::after { animation:none; }
+}
+/* #endregion */
+
+/* #region P4 月度充电 */
+main[data-page=monthly], .monthly { --paper:#ffabb9; }
+.monthly {
+  /* 透明导航覆盖 WebView。App 可传入导航下沿相对 WebView 顶部的实际位置。 */
+  --month-left:calc(var(--frame-width) * 14 / 375);
+  --title-size:clamp(18px,calc(var(--frame-width) * 22 / 375),24px);
+  --title-y:calc(var(--app-nav-bottom,calc(env(safe-area-inset-top,0px) + 44px)) + 10px);
+  --bars-y:calc(var(--title-y) + var(--title-size) * 1.2 + 10rem);
+  /* 一行季节文案和较小的峰值数字腾出约 36rem，给 12 行圆条留足高度。 */
+  --copy-top:min(calc(72% + 36rem),calc(100% - var(--frame-width) * .24 - 107rem));
+  --bars-end:calc(var(--copy-top) - 19rem);
+  --ink:#492825;
+  color:var(--ink);
+}
+.monthly .art { background:linear-gradient(180deg,var(--paper),var(--middle,#ffb8bf) 28%,var(--horizon,#fdc5bc) 49%); }
+.monthly-grain {
+  position:absolute; inset:0 0 calc(var(--frame-width) * .8); background-size:144rem 144rem; opacity:.075;
+  -webkit-mask-image:linear-gradient(#000 calc(100% - 74rem),transparent);
+  mask-image:linear-gradient(#000 calc(100% - 74rem),transparent);
+}
+/* 四季插画统一贴底，允许柱条盖住树梢，保留完整地面。 */
+.monthly .coast { position:absolute; width:100%; bottom:0; left:0; }
+.monthly .world { width:100%; height:auto; display:block; }
+.monthly-tide,.monthly-sail,.monthly-sky,.monthly-sky img { position:absolute; display:block; }
+.monthly-tide { left:0; top:72.55%; width:51.498%; animation:summer-tide 6.8s ease-in-out infinite; }
+.monthly-sail { left:89.9%; top:58.6%; width:10.65%; transform-origin:45% 82%; animation:summer-boat 5.7s ease-in-out infinite; }
+.monthly-sky { left:0; right:0; top:var(--bars-y); bottom:calc(100% - var(--bars-end)); }
+.monthly-sun { width:26%; top:3%; right:5.8%; animation:summer-float 9s ease-in-out -3s infinite alternate; }
+.monthly-wisp { width:21%; right:-5.4%; top:31%; animation:summer-float 12s ease-in-out -8s infinite alternate-reverse; }
+.monthly-cloud { width:26%; right:6%; bottom:5.4%; animation:summer-float 10.5s ease-in-out -4s infinite alternate; }
+@keyframes summer-float {
+  0%{transform:translate3d(-7%,4%,0)}
+  100%{transform:translate3d(8%,-6%,0)}
+}
+@keyframes summer-tide {
+  0%,100%{transform:translate3d(0,-1%,0);opacity:.23}
+  47%{transform:translate3d(0,9%,0);opacity:.85}
+  78%{transform:translate3d(0,3%,0);opacity:.59}
+}
+@keyframes summer-boat {
+  0%,100% { transform:translate3d(-6%,1%,0) rotate(-3deg) }
+  27% { transform:translate3d(-1%,-3%,0) rotate(3deg) }
+  54% { transform:translate3d(5%,0,0) rotate(-1deg) }
+  80% { transform:translate3d(1%,-2%,0) rotate(2deg) }
+}
+.monthly-title {
+  position:absolute; z-index:2; top:var(--title-y); left:var(--month-left);
+  font:600 var(--title-size)/1.2 MiSans,sans-serif; white-space:nowrap;
+}
+.monthly-title::after {
+  left:calc(100% + .16em); top:-.14em; width:.72em; height:1em;
+  transform:rotate(-34deg) scaleY(.8);
+}
+.monthly-bars {
+  position:absolute; z-index:2; padding:0; margin:0; list-style:none;
+  left:0; right:0; top:var(--bars-y); bottom:calc(100% - var(--bars-end));
+  display:grid; grid-template-rows:repeat(12,minmax(0,1fr));
+}
+.monthly-row { position:relative; color:var(--label,#303820); }
+.monthly-row:nth-child(even) { color:#fff; }
+.monthly-row.high { color:#fff; }
+.monthly-row.before-join {
+  color:var(--ink);
+  color:color-mix(in srgb,var(--ink) 70%,transparent);
+}
+.monthly-row.before-join .monthly-felt { opacity:.5; }
+.monthly-meet {
+  position:absolute; left:calc(var(--frame-width) * 90 / 375); bottom:100%;
+  width:6.4em; height:100%; color:var(--peak-ink);
+  font-size:calc(var(--frame-width) * 20 / 375);
+}
+.monthly-meet svg {
+  display:block; width:100%; height:auto; overflow:visible;
+  fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round;
+}
+.meet-arrow { position:absolute; width:2.15em; aspect-ratio:2; left:0; bottom:.15em; }
+.meet-clip,.meet-ink,.meet-tip { position:absolute; inset:0; }
+.meet-clip { overflow:hidden; }
+.meet-writing {
+  position:absolute; display:flex; width:4em; left:2.4em; top:48%;
+  transform:translateY(-50%) rotate(-3deg);
+}
+.meet-writing > span { width:25%; }
+.meet-writing svg { stroke-width:8.8; }
+.monthly-strip { position:absolute; inset:-1.8% 0; display:flex; align-items:center; justify-content:flex-end; }
+.monthly-strip .monthly-felt {
+  position:absolute; height:100%; width:auto; max-width:none; inset:0 -.9rem auto auto; z-index:auto;
+  pointer-events:none;
+}
+.monthly-name {
+  position:absolute; top:0; bottom:0; display:flex; align-items:center; white-space:nowrap;
+  left:var(--month-left); font:600 var(--month-size)/1 MiSans,sans-serif;
+}
+.monthly-price {
+  position:relative; margin-right:calc(var(--frame-width) * 16 / 375);
+  white-space:nowrap; display:flex; gap:2.8rem; align-items:baseline;
+  font:600 var(--yuan-size)/1 MiSans,sans-serif;
+}
+.monthly-price .value { font:400 var(--price-size)/1.2 num,sans-serif; }
+.monthly-row.high .monthly-name::after {
+  content:''; margin-left:10rem; width:14rem; height:18rem; background:#fff09b;
+  clip-path:polygon(46% 0,100% 0,62% 40%,97% 40%,14% 100%,38% 55%,2% 55%);
+}
+.monthly-row.high .monthly-strip::after {
+  left:calc(100% + 3rem); width:17rem; height:25rem;
+}
+/* 标题末尾和花费最高的月份使用同一组三笔短线。 */
+.monthly-title::after, .monthly-row.high .monthly-strip::after {
+  content:''; position:absolute; background:var(--accent-ink,#b53e2a);
+  --ray:url("data:image/svg+xml,%3Csvg viewBox='0 0 18 26' xmlns='http://www.w3.org/2000/svg' fill='none' stroke='%23b53e2a' stroke-width='2.8' stroke-linecap='round'%3E%3Cpath d='M2 7l5-5m-2 11h9M2 19l5 5'/%3E%3C/svg%3E");
+  -webkit-mask:var(--ray) center/contain no-repeat;
+  mask:var(--ray) center/contain no-repeat;
+}
+/* 手写标注、下方月份和度数沿用同一季节的文字色。 */
+.monthly[data-season=spring] {
+  --peak-ink:#126747; --note-ink:#355943;
+}
+.monthly[data-season=summer] {
+  --peak-ink:#9f3a36; --note-ink:#663c36;
+}
+.monthly[data-season=autumn] {
+  --peak-ink:#944011; --note-ink:#653b1d;
+}
+.monthly[data-season=winter] {
+  --peak-ink:#304e8b; --note-ink:#384e73;
+}
+.monthly-copy {
+  color:var(--peak-ink);
+  position:absolute; inset-inline:var(--pad); top:var(--copy-top); z-index:2; white-space:nowrap;
+}
+.monthly .monthly-lead { font-weight:600; line-height:1.15; }
+.monthly-lead b { font:inherit; }
+.monthly-peak {
+  display:flex; align-items:baseline; gap:5rem; margin:4rem 0 0;
+  font:600 23rem/1 MiSans,sans-serif;
+}
+/* 375 宽常规峰值约 39px，长电量按右侧插画前的可用宽度适配。 */
+.monthly-peak .value { font:400 min(40.48rem,var(--fit,40.48rem))/1.11 num,sans-serif; }
+.monthly .monthly-note { color:var(--note-ink); line-height:1.44; margin-top:10rem; }
+.dense .monthly .monthly-note { margin-top:6rem; }
+
+main[data-season=spring] { --paper:#99e0d2; }
+main[data-season=autumn] { --paper:#ffb46e; }
+main[data-season=winter] { --paper:#91b5f2; }
+/* P4 四季共用版式。插画顶部与天空渐变的末端取同一个底色。 */
+.monthly[data-season=spring] {
+  --middle:#abe6d4; --horizon:#c0e9d9; --ink:#1e4439; --label:#582337;
+  --accent-ink:#b83849;
+}
+.monthly[data-season=autumn] {
+  --middle:#ffbe8a; --horizon:#ffc6a2; --ink:#53291b; --label:#542712;
+  --accent-ink:#ae2618;
+}
+.monthly[data-season=winter] {
+  --middle:#a2bff8; --horizon:#b7cafa; --ink:#21365b; --label:#1a3860;
+  --accent-ink:#a82c32;
+}
+main[data-season=winter] .next path { stroke:#314c72; }
+main[data-season=winter] .next svg { filter:drop-shadow(0 1rem 3rem #ffffffbf); }
+.monthly[data-season=spring] .monthly-sun { width:23%; right:4%; top:0; }
+.monthly[data-season=spring] .monthly-wisp { top:57%; width:18%; right:-4%; }
+.monthly[data-season=spring] .monthly-cloud { right:10%; width:23%; bottom:4%; }
+.monthly[data-season=autumn] .monthly-wisp { top:23%; right:-5%; width:24%; }
+.monthly[data-season=autumn] .monthly-cloud { bottom:36%; right:3%; width:24%; }
+.monthly[data-season=winter] .monthly-wisp { top:27%; width:21%; right:-3%; }
+.monthly[data-season=winter] .monthly-cloud { bottom:14%; right:5%; width:22%; }
+
+.monthly-float { animation:season-sway ease-in-out infinite alternate; transform:rotate(var(--tilt)); }
+@keyframes season-sway {
+  0%   { transform:translate3d(-6rem,-7rem,0) rotate(calc(var(--tilt) - 14deg)); }
+  48%  { transform:translate3d(3rem,3rem,0) rotate(calc(var(--tilt) + 10deg)); }
+  100% { transform:translate3d(-3rem,11rem,0) rotate(calc(var(--tilt) - 6deg)); }
+}
+/* 花瓣、枫叶从树梢落下。末段先隐去再归位，关闭动画时只留静态的天空装饰。 */
+.petal-fall,.leaf-fall,.lantern-glow,.chimney-puff,.snowfall,.snowfall i { position:absolute; pointer-events:none; }
+.petal-fall,.leaf-fall { opacity:0; width:3.4%; left:89%; top:34%; animation:treetop-fall 7.9s linear -3s infinite; }
+.petal-1 { left:95%; top:38%; width:2.5%; animation-delay:-6s; animation-duration:8.6s; }
+.petal-2 { left:83%; top:36%; width:2.7%; animation-delay:-1.7s; animation-duration:6.7s; }
+.leaf-fall { left:80%; top:35%; width:5.3%; animation-delay:-1.5s; animation-duration:9.3s; }
+.leaf-1 { left:91%; top:40%; width:4%; animation-delay:-6s; animation-duration:8s; }
+@keyframes treetop-fall {
+  0%   { transform:translate3d(0,0,0) rotate(5deg); opacity:0; }
+  12%  { opacity:1; }
+  25%  { transform:translate3d(-23rem,22rem,0) rotate(60deg); }
+  44%  { transform:translate3d(-13rem,45rem,0) rotate(10deg); }
+  68%  { transform:translate3d(-44rem,83rem,0) rotate(-87deg); opacity:.9; }
+  85%,100% { transform:translate3d(-37rem,117rem,0) rotate(-130deg); opacity:0; }
+}
+.lantern-glow {
+  width:16%; aspect-ratio:1; left:81.76%; top:64.61%; border-radius:50%;
+  background:radial-gradient(#fffcc9c9 0%,#ffca4b6e 23%,#ff8e1e00 69%);
+  animation:lantern-warmth 3.7s ease-in-out infinite;
+}
+@keyframes lantern-warmth { 0%,100%{opacity:.22} 36%{opacity:.84} 61%{opacity:.52} 78%{opacity:.77} }
+.chimney-puff {
+  width:7%; top:34%; left:81.7%; opacity:0; transform-origin:50% 98%;
+  animation:cabin-smoke 7.2s ease-out infinite;
+}
+.puff-1 { animation-delay:-2.4s; }
+.puff-2 { animation-delay:-4.8s; }
+@keyframes cabin-smoke {
+  0%   { transform:translate3d(0,0,0) scale(.2); opacity:0; }
+  19%  { transform:translate3d(-2rem,-8rem,0) scale(.62); opacity:.7; }
+  55%  { transform:translate3d(-13rem,-22rem,0) scale(.94); opacity:.46; }
+  100% { transform:translate3d(-37rem,-44rem,0) scale(1.6); opacity:0; }
+}
+.snowfall { inset:-4% 0 0 63%; }
+.snowfall i {
+  width:var(--d); height:var(--d); border-radius:50%; background:#fff; opacity:.83;
+  animation:snow-drift linear infinite;
+}
+@keyframes snow-drift {
+  0% { transform:translate3d(7rem,-24rem,0); opacity:0; }
+  22% {opacity:.89;}
+  51% { transform:translate3d(-5rem,18rem,0); }
+  70% {opacity:.78;}
+  100% { transform:translate3d(2rem,56rem,0); opacity:0; }
+}
+
+/* 注册时间、月份与峰值季节共用同一气泡。 */
+main[data-page=monthly] #scene-options {
+  width:min(306px,calc(100% - 34px)); max-width:none; border-radius:14px;
+}
+.monthly-options { display:grid; gap:10px; padding:12px; }
+.monthly-options > div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px; }
+.monthly-options > div:first-child { padding:3px; background:#f0f3f5; border-radius:10px; }
+.monthly-options .monthly-months { grid-template-columns:repeat(4,minmax(0,1fr)); }
+#scene-options .monthly-options button {
+  min-height:36px; padding:5px 0; justify-content:center; font-size:13px;
+  background:#f4f6f8; border:0; border-radius:7px; white-space:nowrap;
+}
+#scene-options .monthly-options button::after { content:none; }
+#scene-options .monthly-options button[aria-pressed=true] { color:#075bc9; background:#e3f0ff; font-weight:600; }
+#scene-options .monthly-options > div:first-child button { background:transparent; }
+#scene-options .monthly-options > div:first-child button[aria-pressed=true] { color:white; background:#24374c; }
+#scene-options .monthly-options button:disabled { color:#a7b0bb; cursor:default; }
+#scene-options .monthly-options + .debug-long { border-top:1px solid #e9edf2; }
+/* #endregion */
+
+/* #region P5 习惯节奏 */
+main[data-page=rhythm] { --paper:#ffe2d8; }
+main[data-period=night] .debug-toggle { color:#fff; }
+.rhythm[data-period=dawn] {
+  --paper:#dbf8e9; --mid:#a7e5dc; --wash:#fffeda7a; --accent:#006e64; --ink:#193f3e;
+}
+.rhythm[data-period=day] {
+  --paper:#c0edff; --mid:#62cafa; --wash:#d5f9ff5c; --accent:#07549c; --ink:#123966;
+}
+.rhythm[data-period=dusk] {
+  --paper:#ffe2d8; --mid:#e6accf; --wash:#fff0ce52; --accent:#9f3149; --ink:#50273b;
+}
+.rhythm[data-period=night] {
+  --paper:#151b58; --mid:#000c44; --wash:#345cba35; --accent:var(--night-yellow); --ink:#fff;
+}
+.rhythm { color:var(--ink); }
+.rhythm .art {
+  background:radial-gradient(ellipse 92% 55% at -10% 5%,var(--wash),transparent),
+    linear-gradient(var(--paper),var(--mid) 61%);
+}
+.rhythm-grain { position:absolute;inset:0;opacity:.048;background-size:144rem 144rem; }
+.rhythm[data-period=night] .rhythm-grain { opacity:.022; }
+.rhythm-street { position:absolute;left:0;bottom:calc(-1 * var(--street-crop,0px));width:100%;aspect-ratio:1; }
+.rhythm .world { width:100%;height:auto;display:block; }
+.rhythm-copy {
+  position:absolute;inset-inline:var(--pad);z-index:1;
+  top:max(8.15%, calc(env(safe-area-inset-top,0px) + 12px));
+}
+.rhythm .rhythm-copy p { line-height:1.5;white-space:nowrap; }
+.rhythm-intro, .rhythm-average, .rhythm-figure, .rhythm .frequency {
+  display:flex;align-items:baseline;
+}
+.rhythm-figure { margin-left:.2em; }
+.rhythm-intro .rhythm-figure { color:var(--accent); }
+.rhythm-figure .value { font:1.24em/1.18 num,sans-serif;letter-spacing:0;margin-right:.135em; }
+.rhythm-figure .ratio { margin-right:0; }
+.rhythm-figure .ratio + b { font:600 1em/1 MiSans,sans-serif;margin-right:.21em; }
+.rhythm-peak {
+  display:flex;align-items:baseline;white-space:nowrap;margin:8.32rem 0 9.36rem;
+  font:var(--time-size,43.68rem)/1.16 num,sans-serif; color:var(--accent);
+}
+.rhythm-peak time { display:inline-flex;align-items:baseline;letter-spacing:-.026em; }
+.rhythm-peak time i {
+  display:inline-block;width:.146em;height:.146em;border-radius:50%;background:currentColor;
+  margin:0 .062em .045em .073em;box-shadow:0 -.305em currentColor;
+}
+.rhythm-dash { display:inline-block;flex:none;width:.46em;height:.08em;background:currentColor;border-radius:1em;align-self:center;margin:0 .18em; }
+.rhythm-action { margin-left:.43em;font:600 .49em/1 MiSans,sans-serif; }
+.rhythm .rhythm-average { font-size:var(--average-size,17.68rem); }
+/* 标题和列表一起下移 10px（375 画板），固定原有行高，放大标题不额外挤低列表。 */
+.rhythm-places {
+  --places-gap:36.4rem;
+  margin-top:calc(var(--places-gap) + var(--frame-width) * 10 / 375);
+}
+.rhythm-places h2 { font:600 calc(19.76rem + var(--frame-width) * 4 / 375)/29.64rem MiSans,sans-serif; }
+.rhythm-places ol { list-style:none;padding:0;margin:11.44rem 0 0; }
+.rhythm-places li {
+  display:flex;align-items:baseline;column-gap:12.48rem;
+  font:400 17.68rem/1.45 MiSans,sans-serif;
+}
+.rhythm-places li + li { margin-top:7.28rem; }
+.rhythm-places li b { display:inline-block;flex:0 0 20.8rem;opacity:.8;font:16.64rem/1 num,sans-serif;color:var(--accent); }
+.rhythm-places li > span { flex:1;min-width:0;overflow-wrap:anywhere; }
+.rhythm.limited-stations .rhythm-places li > span {
+  display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--station-lines); overflow:hidden;
+}
+.rhythm-places .station-word { white-space:nowrap; }
+.compact .rhythm-copy { top:max(6.6%,calc(env(safe-area-inset-top,0px) + 7px)); }
+.dense .rhythm-copy { top:max(5.7%,calc(env(safe-area-inset-top,0px) + 6px)); }
+.compact .rhythm-places { --places-gap:25rem; }
+.dense .rhythm-places, .rhythm.tight-stations .rhythm-places { --places-gap:17rem; }
+.rhythm.tight-stations .rhythm-places ol { margin-top:6rem; }
+.rhythm.tight-stations .rhythm-places li { line-height:1.32; }
+.rhythm.tight-stations .rhythm-places li + li { margin-top:5rem; }
+.rhythm.tight-stations .rhythm-peak, .dense .rhythm-peak { margin-block:5rem; }
+
+/* 日月与云朵为原生透明材质，按文字和树顶之间的实际空隙定位。 */
+.rhythm-sky { position:absolute;left:0;right:0; }
+.rhythm-sky img { position:absolute;display:block;height:auto; }
+.rhythm-orbit { width:calc(26% * var(--air));right:9%;bottom:20%;animation:rhythm-float 8.7s ease-in-out infinite alternate; }
+.rhythm-haze { width:calc(20% * var(--air));left:6%;bottom:41%;animation:rhythm-drift 11.5s ease-in-out infinite alternate; }
+.rhythm[data-period=dawn] .rhythm-orbit { right:auto;left:14%;bottom:9%; }
+.rhythm[data-period=dawn] .rhythm-haze { left:71%;bottom:56%; }
+.rhythm[data-period=day] .rhythm-orbit { width:calc(21% * var(--air));bottom:30%; }
+.rhythm[data-period=day] .rhythm-haze { bottom:15%; }
+.rhythm[data-period=dusk] .rhythm-orbit { width:calc(32% * var(--air));right:12%;bottom:3%; }
+.rhythm[data-period=dusk] .rhythm-haze { bottom:45%;width:calc(23% * var(--air)); }
+.rhythm[data-period=night] .rhythm-orbit { width:calc(18% * var(--air));bottom:24%;right:12%; }
+.rhythm[data-period=night] .rhythm-haze { bottom:9%;left:5%; }
+@keyframes rhythm-float {
+  from { transform:translate3d(-3%,5%,0) rotate(-2deg); }
+  to { transform:translate3d(3%,-7%,0) rotate(2deg); }
+}
+@keyframes rhythm-drift {
+  from { transform:translate3d(-15%,-7%,0); }
+  to { transform:translate3d(16%,7%,0); }
+}
+.rhythm-star { position:absolute;width:2px;height:2px;background:#fff;border-radius:50%; }
+.rhythm-star.soft { width:8px;height:8px;background:radial-gradient(#fff,#ffe4a966 22%,transparent 69%); }
+.rhythm-river i,.rhythm-lights i,.rhythm-charge i { position:absolute;display:block;pointer-events:none; }
+.rhythm-river i {
+  width:3.8%;height:.48%;opacity:.48;border-radius:100%;
+  background:radial-gradient(ellipse closest-side,#fffee2,transparent);
+  animation:rhythm-water 3.8s ease-in-out infinite;
+}
+.rhythm-river i:nth-child(even) { animation-duration:2.65s; }
+@keyframes rhythm-water {
+  0%,100% { opacity:0;transform:translate3d(-27%,36%,0) scaleX(.33); }
+  46% { opacity:.79;transform:translate3d(0,-36%,0) scaleX(1); }
+  84% { opacity:0;transform:translate3d(19%,19%,0) scaleX(.57); }
+}
+.rhythm-lights i {
+  width:9%;height:5.2%;transform:translate(-50%,-50%);opacity:0;
+  background:radial-gradient(ellipse closest-side,#fffdc6eb 0%,#ffc55664 40%,transparent 96%);
+  animation:rhythm-lamp 5s ease-in-out infinite;
+}
+@keyframes rhythm-lamp { 0%,65%,100%{opacity:0} 20%{opacity:1} 39%{opacity:.38} }
+/* 灯珠沿实际充电线移动。小画面以 1000 × 1000 的原图坐标换算。 */
+.rhythm-charge { position:absolute;inset:0; }
+.rhythm-charge .plug-display {
+  left:62.5%;top:54.8%;width:2.23%;height:1.59%;border-radius:20%;
+  background:#a5fff1;box-shadow:0 0 4px #b1fff9;opacity:.15;
+  animation:rhythm-indicator 3.6s ease-in-out infinite;
+}
+/* 移动层中心固定在枪头 (644,600)。边长为底图的 10%，位移 1% 对应原图 1 个单位。 */
+.rhythm-charge .plug-flow {
+  left:59.4%;top:55%;width:10%;height:10%;opacity:0;
+  animation:rhythm-energy 3.6s linear infinite;
+}
+.rhythm-charge .plug-flow::before {
+  content:"";position:absolute;inset:47%;border-radius:50%;
+  background:#eaffee;box-shadow:0 0 4px 1px #7df4ea;
+}
+.rhythm-charge .plug-ring {
+  left:68.5%;top:60.2%;width:2.2%;height:2.2%;border-radius:50%;
+  background:radial-gradient(circle closest-side,#f9fff6,#a1ffe99c 37%,transparent 96%);
+  opacity:0;animation:rhythm-connected 3.6s ease-in-out infinite;
+}
+@keyframes rhythm-indicator { 0%,100%{opacity:.15} 20%{opacity:.83} 58%{opacity:.26} }
+@keyframes rhythm-connected { 0%,58%,90%,100%{opacity:0} 66%{opacity:1} }
+/* 沿枪线按路程取点，弯道加密。直接位移避免部分 iOS WebView 将光点画在底图原点。 */
+@keyframes rhythm-energy {
+  0%,21% { transform:translate3d(0,0,0);opacity:0; }
+  26% { transform:translate3d(1.7%,12.1%,0);opacity:1; }
+  31% { transform:translate3d(2.8%,24.2%,0); }
+  35% { transform:translate3d(4.3%,33.8%,0); }
+  37% { transform:translate3d(5.7%,38.4%,0); }
+  39% { transform:translate3d(8.0%,42.8%,0); }
+  41% { transform:translate3d(11.4%,46.2%,0); }
+  43% { transform:translate3d(15.9%,47.9%,0); }
+  45% { transform:translate3d(20.8%,47.7%,0); }
+  47% { transform:translate3d(24.9%,45.3%,0); }
+  49% { transform:translate3d(27.6%,41.2%,0); }
+  51% { transform:translate3d(29.2%,36.6%,0); }
+  55% { transform:translate3d(31.8%,27.3%,0); }
+  57% { transform:translate3d(33.5%,22.7%,0); }
+  59% { transform:translate3d(36.1%,18.5%,0);opacity:1; }
+  61% { transform:translate3d(39.7%,15.3%,0); }
+  63% { transform:translate3d(44.2%,13.5%,0); }
+  65%,100% { transform:translate3d(49%,13%,0);opacity:0; }
+}
+
+/* 晨昏的远处飞鸟。轨迹、翼尖和整体进场分别作用在三层上。 */
+.rhythm-flock { position:absolute;left:0;top:13%;width:100%;height:11%; }
+.rhythm[data-period=dawn] .rhythm-flock { top:19%; }
+.rhythm-bird {
+  position:absolute;left:0;top:0;width:100%;height:5rem;
+  animation:rhythm-glide 15s linear infinite;opacity:0;
+}
+.rhythm-bird:nth-child(2) { --wing:1.55%;top:48%;animation-delay:.61s; }
+.rhythm-bird:nth-child(3) { --wing:1.3%;top:7%;animation-delay:.97s; }
+.rhythm-bird:before,.rhythm-bird:after {
+  content:"";position:absolute;top:0;left:0;width:var(--wing,1.95%);height:100%;
+  border-top:1.55rem solid #883d51;border-radius:100% 80% 0 0;
+  transform-origin:100% 2%;animation:rhythm-wing 1.04s ease-in-out infinite;
+}
+.rhythm-bird:after { left:var(--wing,1.95%);transform-origin:0% 2%;--side:-1; }
+.rhythm[data-period=dawn] .rhythm-bird:before,.rhythm[data-period=dawn] .rhythm-bird:after { border-color:#246570; }
+.rhythm-bird:nth-child(2):before,.rhythm-bird:nth-child(2):after { animation-duration:.87s; }
+.rhythm-bird:nth-child(3):before,.rhythm-bird:nth-child(3):after { animation-duration:.97s; }
+@keyframes rhythm-glide {
+  0% { transform:translate3d(-6%,130%,0);opacity:0; }
+  10% {opacity:.6;}
+  36% { transform:translate3d(45%,-42%,0); }
+  60% {opacity:.6;}
+  76%,100% { transform:translate3d(103%,62%,0);opacity:0; }
+}
+@keyframes rhythm-wing {
+  0%,100% { transform:rotate(calc(var(--side,1) * 24deg)); }
+  50% { transform:rotate(calc(var(--side,1) * -16deg)); }
+}
+/* #endregion */
+
+/* #region P6 特来电高光 */
+main[data-page=highlight] { --paper:#101438; }
+main[data-page=highlight] .debug-toggle { color:white; }
+.highlight {
+  --accent:var(--night-yellow);
+  --paper:#101438;
+  color:#fff;
+}
+.highlight .art {
+  background:radial-gradient(ellipse 85% 51% at 92% 14%,#553b9952,transparent),
+    linear-gradient(to bottom,#101438,#151b54 36%,#0b207d 62%,#2239bf 78%,#13195e);
+}
+.bay-grain { position:absolute;inset:0;opacity:.032;background-size:145rem 145rem; }
+.bay-stage { position:absolute;bottom:0;left:0;width:100%;aspect-ratio:1; }
+.bay-stage .world { width:100%;display:block; }
+.bay-show { position:absolute;left:0;width:100%;pointer-events:none; }
+.highlight-copy {
+  position:absolute;inset-inline:var(--pad);top:max(7.75%,calc(env(safe-area-inset-top,0px) + 10px));z-index:2;
+}
+.highlight-copy p { line-height:1.5; }
+.highlight .highlight-date { color:#eceeff; }
+.highlight-copy h1 { margin-top:10.4rem;font:600 24.96rem/1.35 MiSans,sans-serif; }
+.highlight-record {
+  display:flex;align-items:baseline;margin:3.12rem 0 15.6rem;
+  font:600 50.96rem/1.05 MiSans,sans-serif; color:var(--accent);
+}
+.highlight-record > :first-child { font-size:34.32rem; color:#fff; }
+.highlight-record .value { position:relative;font:81.12rem/1.04 num,sans-serif;margin:0 3.12rem; }
+/* 以最终排版为基准，将八个 0 叠在首位数字上。动画只改变位移、缩放和透明度。 */
+.record-zeros { position:absolute;inset:0;display:grid;grid-template-columns:100%;pointer-events:none; }
+.record-zeros > span { grid-area:1/1;min-width:0;text-align:center;opacity:0; }
+.record-zeros > span::before { content:"0"; }
+.highlight-record .digit,.record-zeros > span { transform-origin:0 85%; }
+.record-unit { transform-origin:0 84%; }
+.record-yi { position:relative; }
+.record-yi > span { position:relative;display:block; }
+.record-glow {
+  position:absolute;inset:-33%;opacity:0;
+  background:radial-gradient(ellipse closest-side,#fffddd 0%,#fff56cb8 13%,#ffd82259 36%,#ffb70019 62%,transparent 100%);
+}
+.highlight-personal { display:flex;align-items:baseline;flex-wrap:wrap; }
+.highlight-kwh {
+  display:inline-flex;align-items:baseline;color:var(--accent);
+  white-space:nowrap;font:600 18.72rem/1.2 MiSans,sans-serif;
+}
+.highlight-kwh .value { margin:0 3.12rem 0 4.16rem;font:var(--kwh-size,29.12rem)/1.15 num,sans-serif; }
+.highlight-thanks { margin-top:7.28rem; }
+.compact .highlight-copy { top:max(6.35%,calc(env(safe-area-inset-top,0px) + 7px)); }
+.compact .highlight-copy h1 { margin-top:6.24rem; }
+.compact .highlight-record { margin:0 0 8.32rem; }
+.compact .highlight-thanks { margin-top:4.16rem; }
+.dense .highlight-copy { top:max(5.7%,calc(env(safe-area-inset-top,0px) + 6px)); }
+.dense .highlight-record .value { font-size:74.88rem; }
+.bay-water { position:absolute;inset:calc(100% * 600 / 1080) auto auto 0;width:100%;height:calc(100% * 420 / 1080);z-index:0; }
+.bay-boat { position:absolute;left:8%;bottom:24%;width:12.3%;transform-origin:50% 100%;z-index:1; }
+.bay-boat img { width:100%;display:block;-webkit-mask-image:linear-gradient(#000 94%,transparent 100%);mask-image:linear-gradient(#000 94%,transparent 100%); }
+.bay-stars i {
+  position:absolute;width:var(--dot);height:var(--dot);border-radius:50%;background:#fffbeb;
+  box-shadow:0 0 5px #97daff;animation:bay-star var(--period) ease-in-out infinite both;
+}
+@keyframes bay-star { 0%,77%,100%{opacity:0} 34%{opacity:.95} 53%{opacity:.35} }
+/* #endregion */
+
+/* #region P8 会员权益 */
+main[data-page=member],.member { --paper:#111434; }
+.member {
+  color:#fff;
+  --champagne:#ffdf9f;
+  --join-bg:linear-gradient(105deg,#fff1ce 3%,#ffe3b8 47%,#ffc7a6 100%);
+}
+.member .art { background:#111434; }
+.member-sky { position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center bottom; }
+.member-copy {
+  position:absolute;z-index:2;inset-inline:var(--pad);
+  top:max(7.35%,calc(env(safe-area-inset-top,0px) + 10px));
+}
+.member-copy p { line-height:1.55; }
+.member-copy .member-year { color:#cfd3ee; }
+.member-copy h1 { font:600 26rem/1.36 MiSans,sans-serif;margin-top:4.16rem; }
+.member-habit { margin-top:24.96rem; }
+.member-saving {
+  display:flex;align-items:baseline;align-content:center;flex-wrap:wrap;
+  min-height:78.624rem;white-space:nowrap;color:var(--champagne);
+  font:600 24.96rem/1.2 MiSans,sans-serif;
+}
+.member-saving .value {
+  margin:0 5.2rem 0 -.04em;
+  font:var(--amount-size)/1.08 num,sans-serif;
+}
+.member-benefit,.member-extra { color:#e6e8f7; }
+.member-benefit { margin-top:14.56rem; }
+.member-benefit span { color:var(--champagne); }
+.compact .member-copy { top:max(6%,calc(env(safe-area-inset-top,0px) + 7px)); }
+.compact .member-habit { margin-top:15.6rem; }
+.compact .member-benefit { margin-top:13.52rem; }
+.dense .member-copy { top:max(5.3%,calc(env(safe-area-inset-top,0px) + 6px)); }
+.member-stage { position:absolute;aspect-ratio:1;left:50%;translate:-50% 0; }
+.member-hover,.member-wallet { position:absolute;inset:0; }
+.member-hover { animation:member-drift 5.4s ease-in-out 1.1s infinite; }
+.member-wallet { transform:rotate(-4deg); }
+/* 初版毛毡前袋与高背内衬分别保留各自的原始比例。 */
+.member-lining,.member-pocket { position:absolute;left:0;width:100%;height:auto; }
+.member-lining { top:31.5%; }
+.member-pocket { top:44.5%; }
+.member-wallet::before {
+  content:'';position:absolute;inset:37% 4.5% 9%;border-radius:12% / 18%;
+  background:#995932;box-shadow:0 15rem 30rem #120a3b54,0 5rem 7rem #120a3b2e;
+}
+/* ISO ID-1：85.60 × 53.98 mm，圆角半径约 3.18 mm。抽卡动画只做位移和旋转。 */
+.member-draw {
+  position:absolute;top:19%;left:8.75%;width:82.5%;
+  aspect-ratio:85.6 / 53.98;transform:rotate(-5deg);
+}
+.member-card {
+  position:absolute;inset:0;border-radius:3.72% / 5.89%;overflow:hidden;
+  --face-offset:-10.9%;
+  background:#0b0e17;
+  box-shadow:-.45rem .75rem 0 #a2a1a8,-1rem 1.65rem 0 #474553,-1.4rem 2.2rem 0 #272336,
+             -2rem 5rem 9rem #160c2982,-2rem 12rem 16rem #2012264a;
+  animation:member-card-float 5.4s ease-in-out 1.65s infinite;
+}
+/* 直接显示 Top02 原图，按宽度等比缩放。仅收起上方空景，卡面下沿藏在袋口里。 */
+.member-card>img { display:block;position:absolute;left:0;top:var(--face-offset);width:100%;height:auto; }
+.member-card::after {
+  content:'';position:absolute;inset:0;border-radius:inherit;
+  box-shadow:inset 0 .7rem .25rem #fff3e9dc,inset 1rem 0 .5rem #d1cad78f,
+             inset -.85rem 0 .4rem #e4e7ffbe,inset 0 0 0 1.8rem #0a102642;
+}
+.member-gloss { position:absolute;inset:0;border-radius:inherit;overflow:hidden;transform:translateZ(0); }
+.member-gloss::after {
+  position:absolute;content:'';inset:0;
+  background:linear-gradient(109deg,transparent 18%,#faebdf09 31%,#fff2dc19 41%,#f6f7ff25 42%,#dfeeff08 51%,transparent 59%,#e3dfff0b 65%,transparent 70%);
+  transform:translateX(-110%);animation:member-sheen 6.5s ease-in-out 1.29s infinite;
+}
+.member-flare { position:absolute;aspect-ratio:150/165; }
+.member-flare.left { width:10.6%;top:10.3%;left:-.7%; }
+.member-flare.right { width:7.5%;top:18.8%;right:-1.5%; }
+.member-flare img { display:block;width:100%;animation:member-orbit 4.7s ease-in-out infinite; }
+.member-flare.right img { animation-delay:-2.2s;animation-duration:5.8s; }
+.member-stars i { position:absolute;opacity:0;background:#fff4d3;border-radius:50%;box-shadow:0 0 5px #bbc4ff;animation:member-twinkle ease-in-out infinite; }
+.cut-light {
+  position:absolute;display:block;background:white;
+  clip-path:polygon(50% 0,55% 31%,60% 40%,70% 45%,100% 50%,70% 55%,60% 60%,55% 69%,50% 100%,45% 69%,40% 60%,30% 55%,0 50%,30% 45%,40% 40%,45% 31%);
+}
+.member-card .cut-light { width:8%;aspect-ratio:1;opacity:0;animation:member-glint 5s ease-in-out 1.57s infinite; }
+.member-card .cut-a { left:56.1%;top:calc(var(--face-offset) + 28.93%); }
+.member-card .cut-b { left:78.85%;top:calc(var(--face-offset) + 27%);width:10%;animation-delay:1.87s; }
+.member-card .cut-c { left:13.85%;top:calc(var(--face-offset) + 22.3%);width:6.2%;animation-delay:3.55s; }
+.member-join {
+  pointer-events:auto;cursor:default;text-decoration:none;border-radius:100rem;height:max(44px,50.96rem);
+  font:600 16.64rem/1.25 MiSans,sans-serif;color:#322237;
+  background:var(--join-bg);box-shadow:inset 0 1px 0 #fff9,0 5rem 16rem #08104436;
+  display:flex;align-items:baseline;justify-content:center;align-content:center;flex-wrap:wrap;
+  position:absolute;z-index:3;inset-inline:var(--pad);bottom:max(62px,65.52rem);
+  width:max-content;max-width:calc(100% - 2 * var(--pad));margin-inline:auto;padding-inline:var(--pad);
+}
+.member-join span { margin-right:3.12rem; }
+.member-join b { font:18.72rem/1 num,sans-serif; }
+@keyframes member-drift {
+  0%,100% { transform:translateY(0); } 50% { transform:translateY(-1.9%); }
+}
+@keyframes member-card-float {
+  0%,100% { transform:none; } 50% { transform:translateY(-.6%) rotate(-.28deg); }
+}
+@keyframes member-orbit {
+  0%,100% { transform:translateY(-8%) rotate(-10deg); } 50% { transform:translateY(13%) rotate(12deg); }
+}
+@keyframes member-twinkle { 0%,87%,100% { opacity:0; } 33% { opacity:1; } 57% { opacity:.46; } }
+@keyframes member-sheen { 0% { transform:translateX(-110%); } 31%,100% { transform:translateX(110%); } }
+@keyframes member-glint {
+  0%,24%,100% { opacity:0;transform:scale(.15) rotate(0); }
+  9% { opacity:1;transform:scale(1) rotate(23deg); } 24% { transform:scale(.35) rotate(48deg); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .member-gloss::after { animation:none; }
+  .member-stars i:nth-child(odd) { opacity:.72; }
+}
+
+/* 年度实省与开通页共用字号、边距、夜空文字色。 */
+main[data-page=member] .debug-toggle { color:#fff; }
+.member-earned h1 { margin:0;font-size:24.96rem; }
+.member-earned .member-saving { margin-top:6.24rem; }
+.member-earned .starts-one .member-saving .value { margin-left:-.128em; }
+.member-earned .earned-rank { margin-top:5.2rem;color:#e9ebff; }
+.earned-rank b { font:19.76rem/1.15 num,sans-serif;color:#fff; }
+/* 按两段完整的短语换行，让长数字和单位始终连在一起。 */
+.earned-usage { display:flex;flex-wrap:wrap;align-items:baseline;margin-top:5.2rem; }
+.earned-usage > span { display:inline-flex;align-items:baseline;white-space:nowrap; }
+.earned-usage .value { margin-inline:4.16rem;font:20.8rem/1.15 num,sans-serif;color:var(--champagne); }
+.earned-favorite { margin-top:26rem; }
+.earned-favorite h2 { font:400 17.68rem/1.55 MiSans,sans-serif;color:#e0e4fa; }
+.earned-favorite .earned-name {
+  margin-top:2.08rem;font:600 21.84rem/1.42 MiSans,sans-serif;overflow-wrap:anywhere;text-wrap:balance;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+}
+.earned-name.long-name { font-size:17.68rem; }
+.compact .earned-favorite { margin-top:17.68rem; }
+.compact .member-earned .earned-rank,.compact .earned-usage { margin-top:3.12rem; }
+/* C 奶油白垂耳。投币口、表情和云垫在同一张 360 × 360 画板内定位。 */
+.bank-bed,.bank-hop,.bank-flex,.bank-opening { position:absolute;inset:0; }
+.bank-bed,.bank-flex { transform-origin:47.2% 92%; }
+.bank-cloud { position:absolute;display:block;width:max(132%,calc(var(--frame-width)*1.24));left:50%;top:90.5%;translate:-50% -30%;height:auto; }
+/* 深蓝近景沿屏幕底边覆盖云台。宽短屏限制上沿高度，给小猪脚下留出浅色云面。 */
+.bank-foreground {
+  position:absolute;left:-1%;bottom:min(0px,calc(7% + 27px - var(--frame-width) * .19));
+  width:102%;height:auto;display:block;
+}
+.bank-shadow {
+  position:absolute;inset:0;transform-origin:47% 90%;
+  background:
+    radial-gradient(ellipse 11% 3.2% at 30.328333% 87.231111%,#603454a0,transparent),
+    radial-gradient(ellipse 11% 3.2% at 49.291111% 92.813611%,#603454a0,transparent),
+    radial-gradient(ellipse 11% 3.2% at 69.9375% 87.053889%,#603454a0,transparent),
+    radial-gradient(ellipse 36% 11% at 50% 87%,#54284999,#5f354b5c 53%,transparent);
+}
+.bank-body { position:absolute;left:11.011111%;top:20.772778%;width:77.977778%;aspect-ratio:1; }
+.bank-pig { display:block;width:100%;height:auto; }
+.bank-face { position:absolute;left:11.818182%;top:34.090909%;width:32.045455%;height:26.818182%;overflow:hidden; }
+.bank-eyes { display:block;width:100%;height:800%; }
+.bank-wink,.bank-flash,.bank-spark { opacity:0; }
+.bank-wink { width:4.6%;aspect-ratio:.86;left:33.409091%;top:46.25%;background:#fff; }
+/* 沿斜投币口的前沿裁切，中心约在 (181, 123)。 */
+.bank-opening {
+  clip-path:polygon(0 -20%,100% -20%,100% 30.828333%,59.899444% 30.828333%,
+    56.010556% 31.956111%,53.232778% 32.906111%,50.177222% 34.064444%,
+    46.843889% 35.414444%,44.343889% 36.506111%,40.455% 38.411667%,0 38.411667%);
+}
+/* 96 × 96 的画幅以投币口中心为轴。静态取序号 38 的斜侧面。 */
+.bank-coin { position:absolute;left:36.843889%;top:-.102222%;width:26.66667%;aspect-ratio:1; }
+.bank-reel { position:absolute;inset:0;overflow:hidden; }
+.bank-spin {
+  display:block;width:900%;height:900%;max-width:none;
+  transform:translate3d(-22.222222%,-44.444444%,0);
+}
+.bank-flash {
+  position:absolute;left:35.455%;top:24.897778%;width:29%;height:20%;transform:rotate(-19deg);
+  background:radial-gradient(ellipse,#fffad9 0%,#ffe886b3 28%,#ffb84840 47%,transparent 70%);
+}
+.bank-spark,.bank-twinkle {
+  aspect-ratio:.76;background:#fff6c9;filter:drop-shadow(0 0 3rem #ffba48b3);
+}
+.bank-spark { width:5%;top:26.286667%;left:55.455%; }
+.bank-spark:last-child { width:3.2%;left:42.677222%; }
+.bank-twinkle.left { left:27%;top:14%;width:4.7%; }
+.bank-twinkle.right { left:79%;top:21.5%;width:3.6%; }
+/* #endregion */
+
+/* #region P9 充电人格 */
+/* 卡片按宽度等比缩放。滚动区铺满屏幕，底部留出把胶囊滚到按钮上方的空间。 */
+main[data-page="personality"] { --frame-width:min(100vw,480px); min-height:0; touch-action:pan-y; }
+.personality {
+  --safe:max(calc(12 * var(--p9-screen)),env(safe-area-inset-bottom,0px));
+  --action-height:calc(50 * var(--p9-screen) + var(--safe));
+  background-image:var(--p9-bg);
+  font:400 16px/1.4 MiSans,sans-serif; text-align:center; color:#46484f; pointer-events:auto;
+}
+.personality img { display:block; pointer-events:none; -webkit-user-drag:none; }
+.p9-scroll {
+  position:absolute; inset:0;
+  padding-bottom:var(--action-height); scroll-padding-bottom:var(--action-height);
+  overflow-x:hidden; overflow-y:auto; overscroll-behavior-y:contain; touch-action:pan-y;
+}
+/* 内层限住缩放前的逻辑画板，避免窄屏出现多余的滚动距离。 */
+.p9-sheet { position:relative; overflow:hidden; overflow:clip; height:var(--sheet-height); }
+.p9-roads {position:absolute; width:110.943%; left:-6.92%; top:calc(-25.36 * var(--p9-screen)); height:auto; }
+.p9-layout { width:375px; position:absolute; top:0; left:calc(50% - 187.5px); transform-origin:top center; transform:scale(var(--p9-scale)); }
+.p9-card { display:flow-root; position:absolute; width:345px; left:15px; top:0; transform-origin:50% 0; }
+.p9-top { position:absolute; width:345px; height:110px; top:var(--strap); }
+.p9-body { margin-top:calc(108px + var(--strap)); height:calc(var(--copy) - var(--strap) - 58px); }
+.p9-kicker,.p9-title,.p9-hero,.p9-copy,.p9-brand { position:absolute; }
+.p9-kicker { top:var(--heading); width:255px; height:24px; left:45px; }
+.p9-title { top:var(--title); width:295px; height:101px; left:25px; }
+.p9-title img { width:295px; height:101px; }
+.p9-hero { width:var(--heroSize); height:var(--heroSize); left:calc(50% - var(--heroSize)/2); top:var(--heroTop); object-fit:contain; }
+.p9-copy { z-index:1; white-space:nowrap; top:calc(var(--copy) + var(--textInset)); left:19px; width:307px; line-height:24px; }
+.p9-copy span { display:block; }
+.p9-cut { width:345px; height:40px; margin:-2px 0; position:relative; }
+.p9-tail { background:linear-gradient(var(--p9-tail),white); padding:2px 19px 9px; min-height:98px; border-radius:0 0 22.416px 22.416px; }
+.p9-stats { height:75px; display:grid; align-items:center; justify-content:center; grid-template-columns:calc(151px - var(--p9-extra)*.52) 1px calc(144px + var(--p9-extra)*.8); color:var(--p9-label); }
+.p9-spend { display:grid; justify-items:center; gap:5px; padding-right:9px; color:var(--p9-ink); font:600 14px/18px MiSans,sans-serif; }
+.p9-stats .value { color:var(--p9-number); font:400 var(--p9-detail-size)/17px num,MiSans,sans-serif; }
+.p9-stats .p9-amount .value { color:var(--p9-accent); font-size:var(--p9-lead); line-height:33px; }
+.p9-amount { display:flex; justify-content:center; gap:4px; align-items:baseline; line-height:17px; font-size:13px; }
+.p9-divider { width:1px; height:53px; background:var(--p9-divider); }
+.p9-rows { display:grid; gap:8px; padding-left:calc(20px - var(--p9-extra)*.20); }
+.p9-rows>div { display:flex; align-items:baseline; gap:3px; height:17px; white-space:nowrap; font-size:12.5px; line-height:17px; }
+.p9-rows .value { margin-left:auto; }
+.p9-rows small { font-size:11.5px; width:13px; color:var(--p9-unit); }
+.p9-awards { margin-top:var(--footGap); padding-bottom:7px; display:grid; grid-template-rows:28.8px auto; row-gap:5.2px; }
+.p9-heading { place-self:center; width:var(--awardWidth); height:var(--awardHeight); }
+.p9-badges { display:flex; justify-content:center; flex-wrap:wrap; gap:8px 4px; }
+.p9-badges button { position:relative; flex:none; width:73px; height:72px; display:grid; justify-items:center; font-size:12px; line-height:16px; color:#565864; }
+.p9-badges img { position:relative; z-index:1; width:56px; height:56px; }
+.p9-brand { width:162px; height:24px; top:calc(var(--end) + 8px); left:92px; }
+.p9-actions {
+  --u:var(--p9-screen); position:absolute; left:0; bottom:0; width:100%; isolation:isolate;
+  display:flex; gap:calc(12 * var(--u)); padding:calc(32 * var(--u)) calc(20 * var(--u)) var(--safe);
+  pointer-events:none;
+}
+/* 渐隐底色和白色渐变都属于操作栏，随按钮一起移动和淡入。底色取自同一幅页面渐变。 */
+.p9-actions::before, .p9-actions::after {
+  content:""; position:absolute; inset:0; z-index:-1;
+}
+.p9-actions::before {
+  top:auto; height:calc(var(--action-height) + 10px);
+  background:var(--p9-bg) bottom / 100% 100vh no-repeat;
+  background-size:100% 100dvh;
+  -webkit-mask-image:linear-gradient(transparent,#000 10px);
+  mask-image:linear-gradient(transparent,#000 10px);
+  pointer-events:auto;
+}
+.p9-actions::after { background:linear-gradient(#fff0,white); }
+.p9-actions button {
+  --angle:178.77deg; appearance:none; pointer-events:auto; border-radius:80px; color:white;
+  height:calc(50 * var(--u)); display:flex; align-items:center; justify-content:center;
+  background:var(--grain) center/100% 100% no-repeat,linear-gradient(var(--angle),rgba(var(--p9-hi),.26),rgba(var(--p9-hi),.135) 23%,rgba(var(--p9-hi),.016) 50%,rgba(var(--p9-lo),0) 56%,rgba(var(--p9-lo),.11) 76%,rgba(var(--p9-lo),.43)),var(--p9-accent);
+}
+.p9-actions .p9-replay { --angle:165.96deg; width:calc(50 * var(--u)); flex-direction:column; font-size:calc(11 * var(--u)); line-height:calc(15 * var(--u)); }
+.p9-replay img { width:calc(15 * var(--u)); height:calc(18 * var(--u)); margin:calc(1 * var(--u)) 0; transform:scaleX(-1); }
+.p9-share { flex:1; gap:calc(6 * var(--u)); font-weight:600; font-size:calc(17 * var(--u)); }
+.p9-share img { width:calc(22 * var(--u)); height:calc(22 * var(--u)); }
+main[data-page="personality"] #scene-options { width:min(318px,calc(100% - 32px)); max-width:none; border-radius:15px; box-shadow:0 6px 30px #0b24352b; }
+.p9-choices { padding:12px 12px 0; color:#27343b; }
+#scene-options .p9-choices button { border:0; text-align:center; display:flex; justify-content:center; align-items:center; font:400 13px/18px MiSans,sans-serif; padding:6px 1px; min-height:35px; border-radius:7px; gap:0; color:inherit; }
+#scene-options .p9-choices button::after { content:none; }
+.p9-choice-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:5px; }
+.p9-choice-grid:first-child { grid-template-columns:repeat(4,1fr); padding:3px; background:#f0f3f5; border-radius:9px; margin-bottom:9px; }
+#scene-options .p9-choice-grid button { background:#f4f6f8; }
+#scene-options .p9-choice-grid:first-child button { background:transparent; }
+#scene-options .p9-choice-grid button[aria-pressed=true] { color:#075bc9; background:#e3f0ff; font-weight:600; }
+#scene-options .p9-choice-grid:first-child button[aria-pressed=true] { color:#fff; background:#24374c; }
+#scene-options .p9-choices + .debug-count-row, main[data-page="personality"] #scene-options .debug-long {
+  width:calc(100% - 24px); margin:0 12px; padding:0 3px; border-top:1px solid #e9edf2; border-radius:0;
+}
+#scene-options .p9-choices + .debug-count-row { margin-top:11px; color:#27343b; }
+main[data-page="personality"] #scene-options .debug-long { margin-bottom:5px; }
+/* #endregion */
+
+/* #region P9 勋章详情 */
+.p9-dialog { position:fixed;inset:0;box-sizing:border-box;width:var(--frame-width);height:100vh;height:100dvh;max-width:100%;max-height:100%;margin:auto;padding:0;border:none;overflow:hidden;touch-action:none;overscroll-behavior:none;background:transparent;color:#fff;text-align:center;font:400 16px/1.45 MiSans,sans-serif; }
+.p9-dialog::backdrop { background:transparent; }
+.p9-dialog:not([open]) { display:none; }
+/* 独立的深色舞台。弹层升入浏览器顶层时无需按帧抓取底图，避免 WebKit 透出正文。 */
+.p9-shade { position:absolute;inset:0;
+  --glow:#1a2930;
+  background:radial-gradient(ellipse 74% 35% at 50% 30%,#34323b99,transparent),
+    linear-gradient(var(--glow),#232532 29%,#101321 64%,#1e2330);
+}
+@supports (color:color-mix(in srgb,red,black)) {
+  .p9-shade { --glow:color-mix(in srgb,var(--p9-accent) 10%,#1c1e2b); }
+}
+.p9-beams { position:absolute;left:0;top:0;width:100%;height:calc(812 * var(--d) + var(--dy)); }
+.p9-close { position:absolute;z-index:3;top:max(env(safe-area-inset-top),calc(27 * var(--d)));right:calc(9 * var(--d));width:44px;height:44px;display:grid;place-items:center; }
+.p9-close img { width:25.52px;height:25.52px; }
+.p9-deck { position:absolute;top:calc(var(--dy) + 264 * var(--d));width:100%;left:0;display:flex;align-items:center;justify-content:center;cursor:grab; }
+.p9-deck:active { cursor:grabbing; }
+.p9-deck img { position:absolute;width:calc(230 * var(--d));height:calc(230 * var(--d));object-fit:contain;transform-origin:center; }
+.p9-deck button { position:absolute;width:22%;height:calc(197 * var(--d));z-index:2; }
+.p9-prev { left:0; }.p9-next { right:0; }
+.p9-details { position:absolute;top:calc(var(--dy) + 397 * var(--d));left:0;width:100%; }
+#p9-badge-name { font-size:calc(28 * var(--d));font-weight:600;line-height:calc(40 * var(--d));letter-spacing:calc(.6 * var(--d));color:#fffaf2;outline:0; }
+.p9-rule-label {display:flex;align-items:center;justify-content:center;gap:calc(12 * var(--d));margin:calc(23 * var(--d)) 0 calc(11 * var(--d));font-size:calc(14 * var(--d));line-height:calc(22 * var(--d));letter-spacing:1px;color:#e6cda9}
+.p9-rule-label::before,.p9-rule-label::after {content:"";width:calc(47 * var(--d));height:1px;background:linear-gradient(90deg,transparent,#e6cda98f)}
+.p9-rule-label::after {transform:rotate(180deg)}
+#p9-rule { font-size:calc(17 * var(--d));line-height:calc(28 * var(--d));color:#f1f1f5; }
+#p9-rule b { color:#ffda94;font-weight:600;font-family:num,MiSans,sans-serif; }
+.p9-dots { position:absolute;top:calc(var(--dy) + 585 * var(--d));height:calc(44 * var(--d));left:0;width:100%;display:flex;justify-content:center; }
+.p9-dots button {display:grid;place-items:center;width:calc(15 * var(--d));height:100%;transition:width .22s;}
+.p9-dots button::before { content:"";width:calc(5 * var(--d));height:calc(5 * var(--d));border-radius:12px;background:#fff6e66b;transition:width .22s; }
+.p9-dots [aria-current=true] {width:calc(25 * var(--d))}
+.p9-dots [aria-current=true]::before {width:calc(15 * var(--d));background:#ffdb9c}
+.p9-back { display:grid;place-items:center;font-size:calc(17 * var(--d));font-weight:600;background:linear-gradient(100deg,#ffe8b7,#ffc876);color:#49321f;border-radius:40px;width:calc(176 * var(--d));height:calc(48 * var(--d)); }
+.p9-back {position:absolute;top:calc(var(--dy) + 666 * var(--d));left:50%;transform:translateX(-50%);}
+@media(prefers-reduced-motion:reduce){.p9-dots button,.p9-dots button::before{transition:none}}
+/* #endregion */

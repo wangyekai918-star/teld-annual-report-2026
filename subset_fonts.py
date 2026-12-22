@@ -24,44 +24,6 @@ MARKS = (
 LATIN = ''.join(chr(c) for c in range(0x20, 0x7F))
 
 
-def cover_fonts():
-    """从常用字库中仅取封面与授权抽屉用字，不在封面加载报告字库。"""
-    import re
-    from fontTools import subset
-    from fontTools.ttLib import TTFont
-    template=(ROOT/'src/shell.html').read_text(encoding='utf-8').split('<template id="cover">',1)[1].split('</template>',1)[0]
-    chars=set(re.sub(r'<[^>]*>','',template).replace('\n',''))|set('0123456789 ')
-    for weight in ('Normal','Semibold'):
-        with TTFont(DEST/('MiSans-'+weight+'.woff2'),recalcTimestamp=False) as font:
-            opts=subset.Options()
-            opts.hinting=False
-            keep=subset.Subsetter(options=opts)
-            keep.populate(text=''.join(sorted(chars)))
-            keep.subset(font)
-            assert set(map(ord,chars)) <= set(font.getBestCmap())
-            font.flavor='woff2'
-            font.save(DEST/('Cover-'+weight+'.woff2'))
-
-
-def loading_font():
-    """单独打包加载提示、百分号和重试文案，确认开启后再请求。"""
-    from fontTools import subset
-    from fontTools.ttLib import TTFont
-    import re
-    shell=(ROOT/'src/shell.html').read_text(encoding='utf-8')
-    panel=shell.split('<section id="bill-loading"',1)[1].split('</section>',1)[0]
-    chars=set(re.findall(r'[一-鿿，%]',panel))|set('报告加载失败，请重试')
-    with TTFont(DEST/'MiSans-Semibold.woff2',recalcTimestamp=False) as font:
-        opts=subset.Options()
-        opts.hinting=False
-        keep=subset.Subsetter(options=opts)
-        keep.populate(text=''.join(sorted(chars)))
-        keep.subset(font)
-        assert set(map(ord,chars)) <= set(font.getBestCmap())
-        font.flavor='woff2'
-        font.save(DEST/'Loading-Semibold.woff2')
-
-
 def main():
     from fontTools import subset
     from fontTools.ttLib import TTFont
@@ -94,9 +56,6 @@ def main():
             if set(result.getBestCmap()) != available or result.flavor != 'woff2':
                 raise ValueError('字库校验失败 ' + out.name)
             print(out.name, path.stat().st_size, '->', out.stat().st_size, 'bytes')
-
-    cover_fonts()
-    loading_font()
 
 
 if __name__ == '__main__':

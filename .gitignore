@@ -6,13 +6,3 @@ node_modules/
 .env.*
 .history/
 .venv/
-# 本地预览与设计索引
-/手机预览二维码.png
-/页面清单.md
-/loading-ideas.html
-# 未纳入主项目的早期实验
-/src/station/planet.css
-/src/station/planet.js
-/src/personality/poster.js
-/receipt_font.py
-/subset_rubik.py
