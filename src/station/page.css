@@ -1,0 +1,127 @@
+main[data-page=station], .station { --paper:#1e128e; }
+main[data-page=station] .debug-toggle { color:#fff; }
+.station { --accent:var(--night-yellow); color:#fff; }
+.station .art { background:var(--paper); }
+.station .stage { bottom:auto; }
+.station .skyline { position:absolute; top:var(--city-y); width:100%; height:58.52119%; }
+.station .dusk { display:block; width:100%; height:auto; }
+.station .world { position:absolute; bottom:0; }
+.station-copy {
+  position:absolute; z-index:2; inset-inline:var(--pad); top:max(7.85%, calc(env(safe-area-inset-top,0px) + 6px));
+  white-space:nowrap;
+}
+.station h1 { font:600 29.12rem/1.33 MiSans,sans-serif; }
+.station-copy p { line-height:26rem; }
+.station .intro { margin-top:8rem; }
+.station .network { margin-top:29rem; }
+.station .number, .station .coverage, .station .coverage > span {
+  display:flex; align-items:baseline;
+}
+/* 数字挂载前预留完整行高，让首次进入和旋转屏幕时的天际线位置一致。 */
+.station .number { min-height:70.928rem; margin:2rem 0 0; gap:6rem; color:var(--accent); font:600 27rem/1 MiSans,sans-serif; }
+.station .number .value { font:64.48rem/1.1 num,sans-serif; }
+.station .coverage { margin-top:7rem; }
+.station .coverage .value { color:var(--accent); margin:0 3.15rem; font:var(--coverage-size,21.84rem)/1.18 num,sans-serif; }
+.compact .station-copy { top:max(6.3%,calc(env(safe-area-inset-top,0px) + 5px)); }
+.compact .station .network { margin-top:20rem; }
+.dense .station-copy { top:max(5.1%,calc(env(safe-area-inset-top,0px) + 5px)); }
+.dense .station .intro { margin-top:4rem; }
+.dense .station .network { margin-top:13rem; }
+.dense .station .coverage { margin-top:3rem; }
+
+/* 窗灯跟随天际线等比定位。 */
+.windows { position:absolute; opacity:0; animation:city-evening 8.7s ease-in-out infinite backwards; }
+.windows.west { left:10.9375%; top:79.19877%; width:8.69141%; animation-delay:.1s; }
+.windows.east { left:91.015625%; top:65.40832%; width:6.640625%; animation-delay:1.12s; animation-duration:11.8s; }
+@keyframes city-evening { 0%,100%{opacity:.84} 11%,65%{opacity:0} 81%{opacity:.62} }
+
+/* 点亮后露出原图，反光和灯口使用同一时间轴，不对整幅插画做滤镜。 */
+.station .left { --at:.64s; }
+.station .right { --at:.93s; }
+.downlight { position:absolute; top:56.537421%; width:17.578125%; height:5.951307%; }
+.downlight.left { left:30.078125%; }
+.downlight.right { left:59.960938%; }
+.downlight img { display:block; width:100%; height:100%; opacity:0; }
+.reflection { position:absolute; top:75.02254%; width:34.1796875%; opacity:0; }
+.reflection.left { left:15.234375%; }
+.reflection.right { left:49.31640625%; }
+@media (prefers-reduced-motion:no-preference) {
+  .downlight img, .reflection { animation:station-lit .52s cubic-bezier(.27,0,.21,1) var(--at) backwards; }
+  .downlight::after {
+    content:''; position:absolute; inset:0; opacity:0;
+    background:radial-gradient(ellipse at center,#fffde6 0 16%,#ffe392aa 28%,#ffcf5f38 48%,transparent 71%);
+    animation:lamp-warm 4.5s ease-in-out var(--at) infinite;
+  }
+}
+@keyframes station-lit { from{opacity:1} to{opacity:0} }
+@keyframes lamp-warm { 0%,100%{opacity:0} 16%{opacity:.63} 57%{opacity:.19} 80%{opacity:.33} }
+.station-actions {
+  position:absolute; z-index:3; left:var(--pad); right:var(--pad);
+  bottom:max(33rem,env(safe-area-inset-bottom,0px));
+  display:grid; justify-items:center; gap:7rem; font:400 17.68rem/1.35 MiSans,sans-serif;
+}
+.station-actions > * { pointer-events:auto; display:grid; place-items:center; min-height:44px; }
+/* 按账单显示宽度相对 375px 画板换算，避免短屏高度影响按钮宽度和次操作字号。 */
+.station-actions .charge {
+  width:calc(var(--frame-width) * 200 / 375); height:54.08rem; border-radius:44rem;
+  background:linear-gradient(180deg,#fffaf0,#ffefcf); color:#2c3964;
+  font-weight:600; text-decoration:none; box-shadow:inset 0 1px 0 #fffc, 0 4rem 14rem #30214326;
+}
+.station-actions .finish {
+  padding:0 22rem; height:45.76rem; color:white; font-size:calc(var(--frame-width) * 16 / 375);
+  font-weight:400; text-shadow:0 1px 3px #110f365c;
+}
+.keyboard-nav .station-actions > :focus-visible { outline:2px solid white; outline-offset:3px; }
+.dense .station-actions { bottom:max(19rem,env(safe-area-inset-bottom,0px)); gap:3rem; }
+@media (max-width:355px) and (min-aspect-ratio:5/9) {
+  .dense .station-actions { bottom:max(14rem,env(safe-area-inset-bottom,0px)); gap:1rem; }
+}
+
+/* 每个区域一颗实心星、一颗柔光星。实心星不用滤镜、投影或半像素位移。 */
+.station-stars, .station-stars > div { position:absolute; left:0; top:0; width:100%; }
+.station-stars { height:100%; overflow:hidden; }
+.station-stars i {
+  position:absolute; width:var(--size); height:var(--size); margin:calc(var(--size) / -2);
+  background:radial-gradient(circle,#fffef9 0 9%,#fff9f3c2 15%,#f2deff66 32%,#c9afff22 46%,transparent 67%);
+  opacity:0;
+}
+.station-stars i.pin {
+  width:4px; height:4px; margin:-2px; background:white;
+  clip-path:circle(calc(var(--size) / 2));
+}
+/* 轨道只在视口变化时确定方向，动画在轨道内平移，头部不随尾迹拉伸。 */
+.station-stars .meteor {
+  position:absolute; left:61%; top:78%; width:var(--travel); height:1px;
+  transform-origin:left center; transform:rotate(var(--angle)); --start:1.95s;
+}
+.station-stars > div:first-child .meteor { top:84%; left:45%; --start:9.5s; }
+.station-stars .meteor b {
+  position:absolute; inset:0; display:block; opacity:0;
+  animation:station-shoot 15s linear var(--start) infinite;
+}
+.station-stars .meteor b::before {
+  content:''; position:absolute; top:-1px; left:-1px; width:3px; height:3px;
+  background:#fffbe8; border-radius:50%; box-shadow:0 0 4px 1px #fff2d6,0 0 9px 2px #8fc1ff99;
+}
+.station-stars .meteor b::after {
+  content:''; position:absolute; left:0; top:0; width:45%; height:1px;
+  background:linear-gradient(to right,#fffcf1,#c3dfffad 24%,#b6d7ff40 61%,transparent);
+  transform-origin:left center; animation:station-trail 15s linear var(--start) infinite;
+}
+@keyframes station-shoot {
+  0% {opacity:0; transform:translate3d(100%,0,0)}
+  1.65% {opacity:.96}
+  4.75% {opacity:.79}
+  7.55%,100% {opacity:0; transform:translate3d(0,0,0)}
+}
+@keyframes station-trail {
+  0% {transform:scaleX(.18)}
+  4% {transform:scaleX(1)}
+  7.55%,100% {transform:scaleX(.28)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .station-stars i { opacity:.74 !important; }
+  .station-stars i.pin { opacity:1 !important; }
+  .station-stars .meteor, .station-stars i + i { display:none; }
+  .station-stars .meteor b::after { animation:none; }
+}

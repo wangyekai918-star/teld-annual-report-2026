@@ -1,0 +1,69 @@
+/* 与 P7 共用 390 宽度单位，原始行李箱设计宽 375。 */
+main[data-page=journey] { --paper:#daf7f2; }
+.journey { --paper:#daf7f2; --accent:#006e71; color:#183e45; --start:8.4%; }
+.journey .art { background:linear-gradient(90deg,#eefcee,#c3f2f6); }
+/* 入场 transform 结束后，草地画布仍留在插画内，保持图层顺序。 */
+.journey .stage { aspect-ratio:1024 / 2688; bottom:var(--crop,0px); transform-origin:50% 79%; will-change:auto; isolation:isolate; }
+.journey .stage img { display:block; pointer-events:none; }
+.journey .stage .world { width:100%; height:auto; }
+.journey .stage .layer, .journey .stage .strip { width:100%; aspect-ratio:1024/1536; position:absolute; left:0; bottom:0; }
+.journey .stage .prop { position:absolute; height:auto; }
+.journey .copy { position:absolute; top:max(var(--start),calc(env(safe-area-inset-top,0px) + 7px)); inset-inline:var(--pad); z-index:3; white-space:nowrap; }
+.journey h1 { font:600 27.04rem/37.44rem MiSans,sans-serif; color:var(--accent); }
+.journey .copy p { line-height:26rem; letter-spacing:0.1872rem; }
+.journey .intro { margin-top:6.24rem; }
+.journey .since { margin-top:24.96rem; }
+.journey .number { display:flex; align-items:baseline; margin:1.04rem 0 0; gap:8.32rem; color:var(--accent); }
+.journey .value { font:64.48rem/1.12 num,sans-serif; }
+.journey .unit { font:600 24.96rem/1 MiSans,sans-serif; }
+.journey .copy .wish { margin-top:12.48rem; letter-spacing:0.2496rem; }
+.compact .journey { --start:6.5%; }
+.dense .journey { --start:5.3%; }
+.compact .journey .since { margin-top:18.72rem; }
+.dense .journey .since { margin-top:12.48rem; }
+.dense .journey .copy .wish { margin-top:7.28rem; }
+.journey .sky { transform:translateY(var(--sky-y,0px)); }
+.cloud { left:8.4%; top:20.1%; width:19%; animation:cloud 17s ease-in-out infinite alternate; }
+.puff { left:86.5%; top:12.9%; width:10.8%; animation:cloud 14s -5s ease-in-out infinite alternate-reverse; }
+.balloon { left:63.7%; top:9%; width:18%; transform-origin:50% 32%; animation:drift 8.6s ease-in-out infinite; }
+@keyframes cloud { from {transform:translate3d(-13%,5%,0);} to {transform:translate3d(18%,-6%,0);} }
+@keyframes drift {
+  0%,100% { transform:translate3d(-2%,1%,0) rotate(3deg); }
+  47% { transform:translate3d(6%,-9%,0) rotate(-3deg); }
+  76% { transform:translate3d(2%,-4%,0) rotate(-1deg); }
+}
+.roadway { position:absolute; width:100%; left:0; top:46%; height:19%;
+  clip-path:polygon(8% 4%,91% 4%,93.5% 92%,6% 92%);
+  -webkit-mask-image:linear-gradient(90deg,transparent 6%,black 13.5%,black 86.6%,transparent 93.8%);
+  mask-image:linear-gradient(90deg,transparent 6%,black 13.5%,black 86.6%,transparent 93.8%); }
+.vehicle { position:absolute; width:15.65%; aspect-ratio:294/168; left:0; top:0; transform-origin:50% 98%; }
+.vehicle .bodywork { width:100%; position:relative; transform-origin:50% 81%; }
+@media (prefers-reduced-motion: no-preference) {
+  .vehicle .bodywork { will-change:transform; }
+}
+.vehicle::before { content:''; position:absolute; left:4%; bottom:-4%; width:98%; height:19%; background:radial-gradient(ellipse closest-side,rgba(43,26,8,.8),transparent); }
+.fir { width:17.3%; left:3.5%; bottom:34.2%; transform-origin:50% 96%; }
+.pine { width:14.5%; right:4.4%; bottom:34.2%; transform-origin:50% 96%; }
+.forest-edge:before, .forest-edge:after { content:''; position:absolute; bottom:33.1%; left:5%; width:16%; height:3.6%; background:radial-gradient(ellipse closest-side,#573d09b8,transparent); }
+.forest-edge:after { left:81%; }
+.cloudlet { position:absolute; width:3.35%; left:69.4%; top:45%; animation:chimney 3.9s ease-out infinite both; opacity:0; }
+.cloudlet:nth-child(2) { animation-delay:-1.3s; }
+.cloudlet:nth-child(3) { animation-delay:-2.6s; }
+@keyframes chimney {
+  0% {opacity:0; transform:translate3d(0,50%,0) scale(.4);}
+  15% {opacity:.78;}
+  62% {opacity:.46;}
+  100% {opacity:0; transform:translate3d(-156%,-240%,0) scale(1.48);}
+}
+
+/* 从原画的 (342,932) 定位到溪流，随场景等比缩放。 */
+.journey .river {
+  inset:auto; left:33.3984375%; top:60.67708333%;
+  width:26.171875%; height:8.33333333%; z-index:0;
+}
+.journey .grass-frame { position:absolute; width:100%; bottom:0; left:0; aspect-ratio:390/844; }
+.vehicle .wheel { position:absolute; top:62.2%; width:21.05%; aspect-ratio:1; }
+.wheel.rear { left:9%; }
+.wheel.front { left:69.58%; }
+.wheel img { width:100%; height:100%; }
+.wheel::after { content:''; position:absolute; inset:39%; border-radius:50%; background:radial-gradient(circle at 36% 23%,#fffbe1,#beab94 50%,#705239 88%); }

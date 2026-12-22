@@ -1,0 +1,60 @@
+main[data-page=highlight] { --paper:#101438; }
+main[data-page=highlight] .debug-toggle { color:white; }
+.highlight {
+  --accent:var(--night-yellow);
+  --paper:#101438;
+  color:#fff;
+}
+.highlight .art {
+  background:radial-gradient(ellipse 85% 51% at 92% 14%,#553b9952,transparent),
+    linear-gradient(to bottom,#101438,#151b54 36%,#0b207d 62%,#2239bf 78%,#13195e);
+}
+.bay-grain { position:absolute;inset:0;opacity:.032;background-size:145rem 145rem; }
+.bay-stage { position:absolute;bottom:0;left:0;width:100%;aspect-ratio:1; }
+.bay-stage .world { width:100%;display:block; }
+.bay-show { position:absolute;left:0;width:100%;pointer-events:none; }
+.highlight-copy {
+  position:absolute;inset-inline:var(--pad);top:max(7.75%,calc(env(safe-area-inset-top,0px) + 10px));z-index:2;
+}
+.highlight-copy p { line-height:1.5; }
+.highlight .highlight-date { color:#eceeff; }
+.highlight-copy h1 { margin-top:10.4rem;font:600 24.96rem/1.35 MiSans,sans-serif; }
+.highlight-record {
+  display:flex;align-items:baseline;margin:3.12rem 0 15.6rem;
+  font:600 50.96rem/1.05 MiSans,sans-serif; color:var(--accent);
+}
+.highlight-record > :first-child { font-size:34.32rem; color:#fff; }
+.highlight-record .value { position:relative;font:81.12rem/1.04 num,sans-serif;margin:0 3.12rem; }
+/* 以最终排版为基准，将八个 0 叠在首位数字上。动画只改变位移、缩放和透明度。 */
+.record-zeros { position:absolute;inset:0;display:grid;grid-template-columns:100%;pointer-events:none; }
+.record-zeros > span { grid-area:1/1;min-width:0;text-align:center;opacity:0; }
+.record-zeros > span::before { content:"0"; }
+.highlight-record .digit,.record-zeros > span { transform-origin:0 85%; }
+.record-unit { transform-origin:0 84%; }
+.record-yi { position:relative; }
+.record-yi > span { position:relative;display:block; }
+.record-glow {
+  position:absolute;inset:-33%;opacity:0;
+  background:radial-gradient(ellipse closest-side,#fffddd 0%,#fff56cb8 13%,#ffd82259 36%,#ffb70019 62%,transparent 100%);
+}
+.highlight-personal { display:flex;align-items:baseline;flex-wrap:wrap; }
+.highlight-kwh {
+  display:inline-flex;align-items:baseline;color:var(--accent);
+  white-space:nowrap;font:600 18.72rem/1.2 MiSans,sans-serif;
+}
+.highlight-kwh .value { margin:0 3.12rem 0 4.16rem;font:var(--kwh-size,29.12rem)/1.15 num,sans-serif; }
+.highlight-thanks { margin-top:7.28rem; }
+.compact .highlight-copy { top:max(6.35%,calc(env(safe-area-inset-top,0px) + 7px)); }
+.compact .highlight-copy h1 { margin-top:6.24rem; }
+.compact .highlight-record { margin:0 0 8.32rem; }
+.compact .highlight-thanks { margin-top:4.16rem; }
+.dense .highlight-copy { top:max(5.7%,calc(env(safe-area-inset-top,0px) + 6px)); }
+.dense .highlight-record .value { font-size:74.88rem; }
+.bay-water { position:absolute;inset:calc(100% * 600 / 1080) auto auto 0;width:100%;height:calc(100% * 420 / 1080);z-index:0; }
+.bay-boat { position:absolute;left:8%;bottom:24%;width:12.3%;transform-origin:50% 100%;z-index:1; }
+.bay-boat img { width:100%;display:block;-webkit-mask-image:linear-gradient(#000 94%,transparent 100%);mask-image:linear-gradient(#000 94%,transparent 100%); }
+.bay-stars i {
+  position:absolute;width:var(--dot);height:var(--dot);border-radius:50%;background:#fffbeb;
+  box-shadow:0 0 5px #97daff;animation:bay-star var(--period) ease-in-out infinite both;
+}
+@keyframes bay-star { 0%,77%,100%{opacity:0} 34%{opacity:.95} 53%{opacity:.35} }
