@@ -116,20 +116,31 @@ async function consent(browser,url,query,destination,fault){
     assert(y<anchor);
     assert(n-near>f-far&&f-far>0);
     assert.equal(await progress.textContent(),'0%');
-    // 吊篮始终在读数上方。气球减速到位后保持静止，云朵在不可见时回到顶部。
+    // 气球上升后无缝接入升沉与轻摇。长时间等待也不碰到读数。
     assert(await sky.evaluate(el=>{
-      const balloon=el.querySelector('.loading-flight');
-      const [rise]=balloon.getAnimations();
+      const balloon=el.querySelector('.loading-flight'),image=balloon.querySelector('img');
+      const animations=balloon.getAnimations({subtree:true});
+      const timing=name=>animations.find(a=>a.animationName===name).effect.getTiming();
+      const rise=timing('sky-rise'),bob=timing('sky-bob'),sway=timing('sky-sway');
+      const end=rise.duration;
+      if(rise.iterations!==1||[bob,sway].some(a=>a.delay!==end||a.iterations!==Infinity))return false;
       const meter=document.querySelector('.loading-meter').getBoundingClientRect();
-      rise.pause();
-      const {duration,iterations}=rise.effect.getTiming();
-      const [start,mid,end,later]=[0,duration/2,duration,75000].map(ms=>{
-        rise.currentTime=ms;
-        const box=balloon.getBoundingClientRect();
-        return box.bottom<meter.top ? box.top+box.height/2 : NaN;
-      });
-      if(!(iterations===1&&start-mid>mid-end&&mid>end&&
-        Math.abs(end-el.clientHeight*.39)<1&&end===later))return false;
+      for(const a of animations)a.pause();
+      const at=ms=>{
+        for(const a of animations)a.currentTime=ms;
+        const box=image.getBoundingClientRect();
+        if(box.bottom>=meter.top)throw Error('气球遮挡进度');
+        return {x:box.left+box.width/2,y:box.top+box.height/2};
+      };
+      const start=at(0),mid=at(end/2),peak=at(end),low=at(end+bob.duration);
+      const before=at(end-1),after=at(end+1);
+      const right=at(end+sway.duration*.25),left=at(end+sway.duration*.75);
+      if(!(start.y-mid.y>mid.y-peak.y&&mid.y>peak.y&&
+        Math.hypot(before.x-after.x,before.y-after.y)<.1&&
+        Math.abs((peak.y+low.y)/2-el.clientHeight*.39)<1&&
+        low.y-peak.y>5&&low.y-peak.y<14&&left.x<peak.x-1&&right.x>peak.x+1))return false;
+      const later=end+32*bob.duration;
+      if(Math.abs(at(later).y-peak.y)>1||Math.abs(at(later+bob.duration).y-low.y)>1)return false;
       return [...el.querySelectorAll('.near,.far,.edge,.right,.next-left,.next-right')].every(cloud=>{
         const [drift]=cloud.getAnimations();
         const {delay,duration,iterations}=drift.effect.getTiming();

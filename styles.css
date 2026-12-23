@@ -172,7 +172,7 @@ canvas { z-index: 1; }
 /* #endregion */
 
 /* #region 加载页 */
-/* 气球从读数上方升起并停住，云层继续下移。下载进度只影响下方读数。 */
+/* 气球升起后轻轻浮动，云层继续下移。下载进度只影响下方读数。 */
 #app[data-page="loading"] { min-height:0; --paper:#a5d9fc; }
 #bill-loading {
   position:absolute; inset:0; z-index:20; overflow:hidden; isolation:isolate;
@@ -218,7 +218,17 @@ canvas { z-index: 1; }
 #bill-loading:has(button:not([hidden])) .loading-content { top:57%; }
 @media (prefers-reduced-motion:no-preference) {
   .loading-sky, .loading-content { animation:sky-reveal .32s ease-out both; }
-  .loading-flight { animation:sky-rise 1.25s cubic-bezier(.22,.48,.32,1); }
+  /* 上升终点就是浮动的最高点，吊篮的摇摆和升沉错开节奏。 */
+  .loading-flight {
+    --rise-time:1.25s;
+    --crest:translate(-50%,-53.25%);
+    animation:sky-rise var(--rise-time) cubic-bezier(.22,.48,.32,1),
+      sky-bob 2.3s ease-in-out var(--rise-time) infinite alternate;
+  }
+  .loading-flight img {
+    transform-origin:50% 32%;
+    animation:sky-sway 6.8s ease-in-out var(--rise-time) infinite;
+  }
   /* 错开两侧的云，移近读数时渐隐，再从屏幕上方接入下一轮。 */
   .loading-sky { --sky-height:100vh; }
   @supports(height:1dvh){.loading-sky { --sky-height:100dvh; }}
@@ -239,7 +249,17 @@ canvas { z-index: 1; }
 @keyframes sky-rise {
   /* 从画面 57% 处起飞，按吊篮底部定位，短屏也不碰到 60% 处的进度。 */
   from { transform:translate(-50%,calc(.18 * var(--sky-height) - 100%)); }
-  to { transform:translate(-50%,-50%); }
+  to { transform:var(--crest); }
+}
+@keyframes sky-bob {
+  from { transform:var(--crest); }
+  to { transform:translate(-50%,-46.75%); }
+}
+@keyframes sky-sway {
+  0% { transform:none; animation-timing-function:cubic-bezier(.33,.52,.67,1); }
+  25% { transform:translateX(3.5%) rotate(2deg); }
+  75% { transform:translateX(-3.5%) rotate(-2deg); animation-timing-function:cubic-bezier(.33,0,.67,.48); }
+  100% { transform:none; }
 }
 @keyframes sky-current {
   0% { transform:translate3d(0,calc(-.2 * var(--sky-height)),0); opacity:0; }
