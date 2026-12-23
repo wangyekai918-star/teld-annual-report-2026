@@ -1057,12 +1057,13 @@ main[data-period=night] .debug-toggle { color:#fff; }
 }
 .rhythm-places h2 { font:600 calc(19.76rem + var(--frame-width) * 4 / 375)/29.64rem MiSans,sans-serif; }
 .rhythm-places ol { list-style:none;padding:0;margin:11.44rem 0 0; }
+/* 375 宽时站名 19px、序号 18px。序号列和间距共 32px，保持站名左边界。 */
 .rhythm-places li {
-  display:flex;align-items:baseline;column-gap:12.48rem;
-  font:400 17.68rem/1.45 MiSans,sans-serif;
+  display:flex;align-items:baseline;column-gap:8.32rem;
+  font:400 19.76rem/1.45 MiSans,sans-serif;
 }
 .rhythm-places li + li { margin-top:7.28rem; }
-.rhythm-places li b { display:inline-block;flex:0 0 20.8rem;opacity:.8;font:16.64rem/1 num,sans-serif;color:var(--accent); }
+.rhythm-places li b { display:inline-block;flex:0 0 24.96rem;opacity:.8;font:18.72rem/1 num,sans-serif;color:var(--accent); }
 .rhythm-places li > span { flex:1;min-width:0;overflow-wrap:anywhere; }
 .rhythm.limited-stations .rhythm-places li > span {
   display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:var(--station-lines); overflow:hidden;
