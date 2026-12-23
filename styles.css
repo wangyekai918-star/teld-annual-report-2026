@@ -172,7 +172,7 @@ canvas { z-index: 1; }
 /* #endregion */
 
 /* #region 加载页 */
-/* 云端起航。飞行轨迹只跟时间有关，下载进度只影响下方读数。 */
+/* 气球从读数上方升起并停住，云层继续下移。下载进度只影响下方读数。 */
 #app[data-page="loading"] { min-height:0; --paper:#a5d9fc; }
 #bill-loading {
   position:absolute; inset:0; z-index:20; overflow:hidden; isolation:isolate;
@@ -190,15 +190,16 @@ canvas { z-index: 1; }
 .loading-sky { position:absolute; inset:0; pointer-events:none; }
 .loading-sky img { display:block; width:100%; height:auto; }
 .loading-flight {
-  position:absolute; left:50%; top:20%; width:calc(105 * var(--u));
-  margin-left:calc(-52.5 * var(--u)); transform-origin:50% 85%;
+  position:absolute; left:50%; top:39%; width:calc(105 * var(--u));
+  transform:translate(-50%,-50%);
 }
-.loading-flight img { transform-origin:50% 85%; }
 .loading-sky .loading-cloud { position:absolute; }
 .loading-sky .far { width:25%; left:76%; top:17%; opacity:.77; }
 .loading-sky .edge { width:23%; left:7%; top:23%; opacity:.68; }
-.loading-sky .near { width:53%; left:-16%; top:36%; }
-.loading-sky .right { width:52%; left:65%; top:44%; }
+.loading-sky .near { width:53%; left:-19%; top:36%; }
+.loading-sky .right { width:52%; left:67%; top:44%; }
+.loading-sky .next-left { width:37%; left:-17%; top:0; opacity:0; }
+.loading-sky .next-right { width:38%; left:78%; top:0; opacity:0; }
 .loading-sky .bottom { width:90%; left:-27%; top:74%; }
 .loading-sky .bank { width:98%; left:26%; top:74%; }
 .loading-content {
@@ -212,35 +213,43 @@ canvas { z-index: 1; }
   font-variant-numeric:tabular-nums; font-kerning:none;
 }
 #bill-loading small { font:600 .58em/1 MiSans,sans-serif; }
-#bill-loading p { margin-top:calc(9 * var(--u)); letter-spacing:.04em; color:#7f553c; }
+#bill-loading p { margin-top:calc(9 * var(--u)); font-weight:400; letter-spacing:.04em; color:#7f553c; }
 #bill-loading button { margin-top:14px; padding:10px 25px; border-radius:99px; background:#71432e; color:white; }
 #bill-loading:has(button:not([hidden])) .loading-content { top:57%; }
 @media (prefers-reduced-motion:no-preference) {
   .loading-sky, .loading-content { animation:sky-reveal .32s ease-out both; }
-  /* 外层单次起飞，内层持续小幅浮动。两层都只改 transform，无需逐帧排版。 */
-  #bill-loading .loading-flight { animation:sky-ascent 3.8s cubic-bezier(.31,.16,.32,1) both; }
-  #bill-loading .loading-flight img { animation:sky-hover 5.6s ease-in-out infinite; }
-  #bill-loading .loading-cloud { animation:sky-current 7.6s ease-in-out infinite alternate; }
-  #bill-loading .loading-sky .edge { animation-duration:8.8s; animation-delay:-3.2s; }
-  #bill-loading .loading-sky .near { animation-duration:6.8s; animation-delay:-1.8s; }
-  #bill-loading .loading-sky .right { animation-duration:7.9s; animation-direction:alternate-reverse; }
-  #bill-loading .loading-sky .bottom { animation-duration:10.2s; animation-delay:-4.2s; }
-  #bill-loading .loading-sky .bank { animation-duration:9.1s; animation-direction:alternate-reverse; }
+  .loading-flight { animation:sky-rise 1.25s cubic-bezier(.22,.48,.32,1); }
+  /* 错开两侧的云，移近读数时渐隐，再从屏幕上方接入下一轮。 */
+  .loading-sky { --sky-height:100vh; }
+  @supports(height:1dvh){.loading-sky { --sky-height:100dvh; }}
+  .loading-sky .loading-cloud:not(.bottom):not(.bank) {
+    top:0; animation:sky-current var(--period,42s) linear var(--phase) infinite;
+  }
+  .loading-sky .far { --period:72s; --phase:-31.7s; --alpha:.77; }
+  .loading-sky .edge { --period:72s; --phase:-36.9s; --alpha:.68; }
+  .loading-sky .near { --phase:-28s; }
+  .loading-sky .right { --phase:-32s; }
+  .loading-sky .next-left { --phase:-2s; }
+  .loading-sky .next-right { --phase:-5s; }
+  /* 云海缓慢沉到屏幕下沿，长时间等待也保留底部层次。 */
+  .loading-sky .bottom { animation:sky-bank 22s ease-out both; }
+  .loading-sky .bank { animation:sky-bank 28s ease-out both; }
 }
 @keyframes sky-reveal { from {opacity:0} to {opacity:1} }
-@keyframes sky-ascent {
-  from { transform:translate3d(0,16vh,0); transform:translate3d(0,16dvh,0); }
-  to { transform:translate3d(0,0,0); }
-}
-@keyframes sky-hover {
-  0%,100% { transform:translate3d(-1%,0,0) rotate(-3deg); }
-  27% { transform:translate3d(1.5%,-3%,0) rotate(1deg); }
-  53% { transform:translate3d(2%,-.7%,0) rotate(3.5deg); }
-  78% { transform:translate3d(0,2%,0) rotate(-1deg); }
+@keyframes sky-rise {
+  /* 从画面 57% 处起飞，按吊篮底部定位，短屏也不碰到 60% 处的进度。 */
+  from { transform:translate(-50%,calc(.18 * var(--sky-height) - 100%)); }
+  to { transform:translate(-50%,-50%); }
 }
 @keyframes sky-current {
-  from { transform:translate3d(-4%,-6%,0); }
-  to { transform:translate3d(5%,9%,0); }
+  0% { transform:translate3d(0,calc(-.2 * var(--sky-height)),0); opacity:0; }
+  18%,78% { opacity:var(--alpha,1); }
+  92%,100% { opacity:0; }
+  100% { transform:translate3d(0,calc(.64 * var(--sky-height)),0); }
+}
+@keyframes sky-bank {
+  from { transform:translate3d(0,0,0); }
+  to { transform:translate3d(0,calc(.12 * var(--sky-height)),0); }
 }
 /* #endregion */
 
@@ -431,12 +440,42 @@ main[data-page=journey] { --paper:#daf7f2; }
 .dense .journey .since { margin-top:12.48rem; }
 .dense .journey .copy .wish { margin-top:7.28rem; }
 .journey .sky { transform:translateY(var(--sky-y,0px)); }
-.cloud { left:8.4%; top:20.1%; width:19%; animation:cloud 17s ease-in-out infinite alternate; }
-.puff { left:86.5%; top:12.9%; width:10.8%; animation:cloud 14s -5s ease-in-out infinite alternate-reverse; }
-.balloon { left:63.7%; top:9%; width:18%; transform-origin:50% 32%; animation:drift 8.6s ease-in-out infinite; }
+/* 两页共用侧向入场。外层从画面外移入，内层保留原来的轻飘，避免到位时重置。 */
+.journey .sky > .prop, .total .mist {
+  animation:cloud-enter 2.2s cubic-bezier(.35,.16,.32,1) .14s backwards;
+}
+.journey .sky img, .total .mist img { display:block; width:100%; height:auto; }
+.journey .sky > .puff, .total .east { animation-delay:.27s; }
+@keyframes cloud-enter {
+  from { transform:translate3d(var(--from-x),0,0); }
+  to { transform:translate3d(0,0,0); }
+}
+.journey .cloud { left:8.4%; top:20.1%; width:19%; --from-x:-155%; }
+.journey .puff { left:86.5%; top:12.9%; width:10.8%; --from-x:145%; }
+.journey .cloud img { animation:cloud 17s ease-in-out infinite alternate; }
+.journey .puff img { animation:cloud 14s -5s ease-in-out infinite alternate-reverse; }
+/* 对齐 1024×1536 原画中 y=499 的箱沿和右侧搭扣，遮挡范围不跟随天空位移。 */
+.journey .balloon-window {
+  clip-path:polygon(50% 0,85% 0,85% 33.6%,82% 32.7%,79% 32.45%,
+    76.25% 32.45%,76.1% 32.15%,75.6% 32.05%,75.5% 31.45%,75.3% 31.18%,
+    74.85% 31.06%,70.35% 31.06%,69.85% 31.16%,69.55% 31.43%,69.4% 32.05%,
+    69.03% 32.15%,68.9% 32.45%,50% 32.45%);
+}
+.journey .balloon {
+  left:63.7%; top:calc(9% + var(--sky-y,0px)); width:18%; transform-origin:50% 32%;
+  --launch-delay:.32s; --rise-time:3.2s;
+  --rest:translate3d(-2%,1%,0) rotate(3deg);
+  animation:balloon-rise var(--rise-time) cubic-bezier(.3,.22,.49,1) var(--launch-delay) backwards,
+    drift 8.6s ease-in-out calc(var(--launch-delay) + var(--rise-time)) infinite;
+}
+@keyframes balloon-rise {
+  from { transform:translate3d(-37%,148%,0) rotate(-4deg); opacity:0; }
+  17% { opacity:1; }
+  to { transform:var(--rest); }
+}
 @keyframes cloud { from {transform:translate3d(-13%,5%,0);} to {transform:translate3d(18%,-6%,0);} }
 @keyframes drift {
-  0%,100% { transform:translate3d(-2%,1%,0) rotate(3deg); }
+  0%,100% { transform:var(--rest); }
   47% { transform:translate3d(6%,-9%,0) rotate(-3deg); }
   76% { transform:translate3d(2%,-4%,0) rotate(-1deg); }
 }
@@ -485,10 +524,13 @@ main[data-page=total], .total { --paper:#d6f3f3; }
 .total .world { position:absolute; bottom:0; left:0; }
 .total .art { background:linear-gradient(100deg,#fff8d3,#88e0f5); }
 .total .bill-sky { position:absolute; inset:0 0 var(--feed); overflow:hidden; }
-.total .mist { position:absolute; animation:receipt-drift 12s ease-in-out infinite alternate; }
+.total .mist { position:absolute; }
+.total .mist img { animation:receipt-drift 12s ease-in-out infinite alternate; }
 /* 左云盖住小票的空白边，右云留在纸后。最向内时云的右缘在 17.2%，正文从 18.43% 开始。 */
-.total .west { z-index:3; width:23%; top:18%; left:-7.4%; --drift:7%; animation-delay:-7.5s; }
-.total .east { width:18%; top:54%; right:-4%; animation-delay:-6s; animation-duration:10s; }
+.total .west { z-index:3; width:23%; top:18%; left:-7.4%; --drift:7%; --from-x:-80%; }
+.total .east { width:18%; top:54%; right:-4%; --from-x:95%; }
+.total .west img { animation-delay:-7.5s; }
+.total .east img { animation-delay:-6s; animation-duration:10s; }
 @keyframes receipt-drift {
   from {transform:translate3d(calc(-1 * var(--drift,10%)),-4%,0)}
   to {transform:translate3d(var(--drift,10%),4%,0)}
@@ -833,7 +875,7 @@ main[data-page=monthly], .monthly { --paper:#ffabb9; }
   -webkit-mask:var(--ray) center/contain no-repeat;
   mask:var(--ray) center/contain no-repeat;
 }
-/* 手写标注、下方月份和度数沿用同一季节的文字色。 */
+/* 手写标注、下方月份和金额沿用同一季节的文字色。 */
 .monthly[data-season=spring] {
   --peak-ink:#126747; --note-ink:#355943;
 }
@@ -856,7 +898,7 @@ main[data-page=monthly], .monthly { --paper:#ffabb9; }
   display:flex; align-items:baseline; gap:5rem; margin:4rem 0 0;
   font:600 23rem/1 MiSans,sans-serif;
 }
-/* 375 宽常规峰值约 39px，长电量按右侧插画前的可用宽度适配。 */
+/* 375 宽常规峰值约 39px，长金额按右侧插画前的可用宽度适配。 */
 .monthly-peak .value { font:400 min(40.48rem,var(--fit,40.48rem))/1.11 num,sans-serif; }
 .monthly .monthly-note { color:var(--note-ink); line-height:1.44; margin-top:10rem; }
 .dense .monthly .monthly-note { margin-top:6rem; }

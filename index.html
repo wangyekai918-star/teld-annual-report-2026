@@ -19,6 +19,8 @@
         <div class="loading-flight"><img src="assets/loading/balloon.webp" alt=""></div>
         <img class="loading-cloud near" src="assets/loading/cloud.webp" alt="">
         <img class="loading-cloud right" src="assets/loading/wisp.webp" alt="">
+        <img class="loading-cloud next-left" src="assets/loading/wisp.webp" alt="">
+        <img class="loading-cloud next-right" src="assets/loading/cloud.webp" alt="">
         <img class="loading-cloud bottom" src="assets/loading/wisp.webp" alt="">
         <img class="loading-cloud bank" src="assets/loading/cloud.webp" alt="">
       </div>
@@ -26,7 +28,7 @@
         <div class="loading-meter" role="progressbar" aria-label="报告加载进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
           <output aria-hidden="true"><span>0</span><small>%</small></output>
         </div>
-        <p role="status">准备好，一起去看这一年</p>
+        <p role="status">正在打包你的年度回忆</p>
         <button type="button" hidden>重新加载</button>
       </div>
     </section>
@@ -117,8 +119,10 @@
           <div class="layer">
             <canvas class="river" width="268" height="128"></canvas>
             <div class="strip sky">
-              <img class="prop cloud" data-src="cloud" alt="">
-              <img class="prop puff" data-src="puff" alt="">
+              <span class="prop cloud"><img data-src="cloud" alt=""></span>
+              <span class="prop puff"><img data-src="puff" alt=""></span>
+            </div>
+            <div class="strip balloon-window">
               <img class="prop balloon" data-src="balloon" alt="">
             </div>
             <div class="strip">
@@ -193,8 +197,8 @@
           <canvas class="grass-layer"></canvas>
         </div>
         <div class="bill-sky" aria-hidden="true">
-          <img class="mist west" data-src="cloud" alt="">
-          <img class="mist east" data-src="puff" alt="">
+          <span class="mist west"><img data-src="cloud" alt=""></span>
+          <span class="mist east"><img data-src="puff" alt=""></span>
         </div>
         <div class="paper-tray">
           <div class="slip">
@@ -274,8 +278,8 @@
       <h1 class="monthly-title">你的月度充电花费</h1>
       <ol class="monthly-bars" aria-label="各月充电花费"></ol>
       <div class="monthly-copy">
-        <p class="monthly-lead"><b></b>月，充电量最高</p>
-        <div class="monthly-peak"><span class="value"></span><span>度电</span></div>
+        <p class="monthly-lead"><b></b>月充电花费最高</p>
+        <div class="monthly-peak"><span class="value"></span><span>元</span></div>
         <p class="monthly-note"></p>
       </div>
     </section>

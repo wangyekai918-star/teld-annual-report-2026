@@ -581,8 +581,6 @@ export function createReport(){
     vehicle.animate(route,timing);
     vehicle.querySelector('.bodywork').animate(suspension,timing);
     for(const wheel of wheels) wheel.animate(spin,timing);
-    stage.querySelector('.sky').animate([{transform:'translateY(5.5%)'},{transform:'translateY(var(--sky-y,0px))'}],
-      {duration:1420,easing:'cubic-bezier(.19,.73,.24,1)',fill:'backwards'});
   }
 
   // 和减排页共享草丛图集和渲染器。只在箱底以下播种，行李牌和几簇虚焦花朵周围留空。
@@ -1102,7 +1100,7 @@ export function createReport(){
     });
   }
 
-  // 季节取决于充电量峰值月份。月份分组同时用于样例入口和正式页的配图选择。
+  // 季节、图表高亮和底部文案共用花费最高的月份。
   const monthlySeasons=[
     {id:'spring',label:'春季 · 3～5月',months:[3,4,5],sample:4,sky:'#99e0d2',yarn:['bud','jade','coral'],
       note:'春风引路，繁花相送'},
@@ -1114,15 +1112,17 @@ export function createReport(){
       note:'一路有雪，归途有灯'}
   ];
   // 接口可能返回数字字符串。峰值和条长按原始数值计算，显示时才舍入。
-  const monthlyValue=(row,key)=>Number(formatBillNumber(row[key]));
-  const monthlyMax=(rows,key)=>rows.reduce((a,b)=>monthlyValue(a,key)>monthlyValue(b,key)?a:b);
+  const monthlyCost=row=>Number(formatBillNumber(row.cost));
+  // 数据按月份升序排列，花费并列时沿用较晚的月份。
+  const monthlyPeak=(rows,joinMonth=0)=>rows.filter(row=>row.month>=joinMonth)
+    .reduce((a,b)=>monthlyCost(a)>monthlyCost(b)?a:b);
   const monthlySeason=month=>monthlySeasons.find(s=>s.months.includes(month));
 
   // 只有已经注册且有消费的月份参与峰值调试，注册前的空值和 0 元示例始终留在原月。
   function seasonSample(rows,theme) {
     const activeRows=rows.filter(row=>row.cost>0);
     if(!activeRows.length)return rows;
-    const peak=monthlyMax(activeRows,'kwh');
+    const peak=monthlyPeak(activeRows);
     if(theme.months.includes(peak.month))return rows;
     const target=activeRows.find(row=>row.month===theme.sample) ||
                  activeRows.find(row=>theme.months.includes(row.month));
@@ -1148,7 +1148,7 @@ export function createReport(){
         if(month)lastMonth=month;
         const rows=sample(totalData,month);
         this.available=monthlySeasons.map(theme=>rows.some(r=>r.cost>0&&theme.months.includes(r.month)));
-        const natural=monthlySeason(monthlyMax(rows,'kwh').month);
+        const natural=monthlySeason(monthlyPeak(rows,month).month);
         this.selected=this.available[preferred]?preferred:monthlySeasons.indexOf(natural);
       },
       create(i,long,view) {
@@ -1174,7 +1174,7 @@ export function createReport(){
         const mode=group('注册时间',['注册满一年','本年内注册'],i=>this.register(i?lastMonth:0));
         const months=group('注册月份',Array.from({length:12},(_,i)=>(i+1)+'月'),i=>this.register(i+1));
         months.className='monthly-months';
-        const seasons=group('充电峰值季节',this.scenes,i=>{
+        const seasons=group('花费最高月份所属季节',this.scenes,i=>{
           this.selected=i;
           preferred=i;
         });
@@ -1259,23 +1259,21 @@ export function createReport(){
     const page=view?.page??document.importNode($('#monthly').content.firstElementChild,true);
     const el=selector=>page.querySelector(selector);
     el('.monthly-grain').style.backgroundImage='url("'+assets['summer-grain']+'")';
-    // 条长和条内高亮看金额，左下文案单独求电量峰值。并列时取较晚的月份。
-    const registered=rows.filter(row=>row.month>=joinMonth);
-    const paid=monthlyMax(registered,'cost'),peak=monthlyMax(registered,'kwh');
+    const peak=monthlyPeak(rows,joinMonth);
     const theme=monthlySeason(peak.month);
     if(!view)seasonArt(page,theme);
     el('.monthly-note').textContent=theme.note;
     const chart=el('.monthly-bars');
     const num=el('.monthly-peak .value');
-    const peakCounter=billAmountCounter(num,peak.kwh);
+    const peakCounter=billAmountCounter(num,peak.cost);
     const counters=[peakCounter];
-    const highestCost=monthlyValue(paid,'cost');
+    const highestCost=monthlyCost(peak);
     el('.monthly-lead b').textContent=peak.month;
     const bars=rows.map((entry,index)=>{
       const item=view?.bars[index].item??document.createElement('li');
       // 注册前没有金额字段、计数器和单位。注册后即使花费为 0 也显示金额。
       const prior=entry.month<joinMonth;
-      const max=entry===paid && highestCost>0;
+      const max=entry===peak && highestCost>0;
       item.className='monthly-row'+(prior?' before-join':max?' high':'');
       const texture=prior?'ice':theme.yarn[max?2:index%2];
       const price=prior?'':'<span class="monthly-price"><span class="value"></span>元</span>';
@@ -1290,7 +1288,7 @@ export function createReport(){
       if(cost)counters.push(cost);
       item.setAttribute('aria-label',entry.month+'月'+(prior?'尚未注册':'充电花费'+cost.value+'元'));
       if(!view)chart.append(item);
-      const ratio=!prior&&highestCost>0?monthlyValue(entry,'cost')/highestCost:0;
+      const ratio=!prior&&highestCost>0?monthlyCost(entry)/highestCost:0;
       return {item,strip,label,value,felt,prior,ratio,em:cost?.em??0};
     });
     // 只在灰条结束处标注。1 月没有灰条，注册当月即使为 0 元也不后移。
@@ -1356,9 +1354,9 @@ export function createReport(){
     }
     // 375 宽时从左侧 20px 起排，数字和单位一并收在右侧花篮之前。
     const maxLine=W*.47;
-    const u=clamp(maxLine/(s.peakWidth*2.4+2.4),16*unit,23*unit);
+    const u=clamp(maxLine/(s.peakWidth*2.4+1.4),16*unit,23*unit);
     s.peakUnit.style.fontSize=u+'px';
-    s.num.style.setProperty('--fit',(maxLine-u*2-6*scale)/s.peakWidth+'px');
+    s.num.style.setProperty('--fit',(maxLine-u-6*scale)/s.peakWidth+'px');
   }
 
   function enterMonthly(s) {

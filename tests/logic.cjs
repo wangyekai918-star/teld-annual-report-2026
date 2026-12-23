@@ -64,7 +64,11 @@ function scene(ctx,title){
   const ctx=vm.createContext({totalData,annualPreviewData:long=>long?large:totalData});
   scene(ctx,'P4 月度充电');
   vm.runInContext('createMonthly=(rows,joinMonth)=>({rows,joinMonth})',ctx);
-  const [monthlyMax,monthlySeason]=vm.runInContext('[monthlyMax,monthlySeason]',ctx);
+  const [monthlyPeak,monthlySeason]=vm.runInContext('[monthlyPeak,monthlySeason]',ctx);
+  // 电量与花费峰值不在同一个月时，按花费选择，排除注册前月份，并列取较晚月份。
+  const mixed=[{month:1,cost:500},{month:3,kwh:600,cost:99},{month:8,kwh:300,cost:'120.30'}];
+  assert.equal(monthlyPeak(mixed,3).month,8);
+  assert.equal(monthlyPeak([...mixed,{month:11,cost:120.3}],3).month,11);
   // 375 宽时文案区约 176px，正文 17px，最多容纳 10 个全角字。
   for(const {note} of vm.runInContext('monthlySeasons',ctx)){
     assert(typeof note==='string'&&note.length>0&&[...note].length<=10&&!/[\r\n。]/.test(note));
@@ -96,7 +100,8 @@ function scene(ctx,title){
           else if(month>0&&r.month===10)assert(r.cost===0&&r.kwh===0);
           else assert(r.cost>0&&r.kwh>0);
         }
-        const peak=monthlyMax(rows,'kwh');
+        const peak=monthlyPeak(rows,month);
+        assert.equal(peak.cost,Math.max(...rows.map(r=>r.cost)));
         assert.equal(monthlySeason(peak.month).id,season);
         assert(peak.month>=month);
       }

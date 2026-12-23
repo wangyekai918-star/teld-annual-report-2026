@@ -104,23 +104,43 @@ async function consent(browser,url,query,destination,fault){
   await page.keyboard.press('ArrowUp');
   assert.equal(await page.locator('#mount .page').count(),0);
   assert.deepEqual([...requests].sort(),[...initial,data].sort());
-  const flight=page.locator('.loading-flight');
+  const sky=page.locator('.loading-sky');
   const progress=page.locator('#bill-loading output');
   if(!query){
-    const y=async()=>flight.evaluate(el=>el.getBoundingClientRect().top);
-    const start=await y();
+    // 数据尚未返回时，气球已开始上升，近云下移速度大于远云。
+    const positions=()=>sky.evaluate(el=>['.loading-flight','.near','.far']
+      .map(selector=>el.querySelector(selector).getBoundingClientRect().top));
+    const [anchor,near,far]=await positions();
     await page.waitForTimeout(420);
-    assert((await y())<start-4);
+    const [y,n,f]=await positions();
+    assert(y<anchor);
+    assert(n-near>f-far&&f-far>0);
     assert.equal(await progress.textContent(),'0%');
-    // 模拟等待 30 秒，气球留在画面内并保持悬浮，百分比尚未收到数据。
-    assert(await flight.evaluate(el=>{
-      const rise=el.getAnimations()[0],hover=el.querySelector('img').getAnimations()[0];
-      rise.currentTime=30000;
-      const box=el.getBoundingClientRect();
-      return box.top>0&&box.bottom<document.querySelector('.loading-meter').getBoundingClientRect().top&&
-        hover.effect.getTiming().iterations===Infinity&&hover.playState==='running';
+    // 吊篮始终在读数上方。气球减速到位后保持静止，云朵在不可见时回到顶部。
+    assert(await sky.evaluate(el=>{
+      const balloon=el.querySelector('.loading-flight');
+      const [rise]=balloon.getAnimations();
+      const meter=document.querySelector('.loading-meter').getBoundingClientRect();
+      rise.pause();
+      const {duration,iterations}=rise.effect.getTiming();
+      const [start,mid,end,later]=[0,duration/2,duration,75000].map(ms=>{
+        rise.currentTime=ms;
+        const box=balloon.getBoundingClientRect();
+        return box.bottom<meter.top ? box.top+box.height/2 : NaN;
+      });
+      if(!(iterations===1&&start-mid>mid-end&&mid>end&&
+        Math.abs(end-el.clientHeight*.39)<1&&end===later))return false;
+      return [...el.querySelectorAll('.near,.far,.edge,.right,.next-left,.next-right')].every(cloud=>{
+        const [drift]=cloud.getAnimations();
+        const {delay,duration,iterations}=drift.effect.getTiming();
+        drift.pause();
+        return iterations===Infinity&&[-1,1].every(offset=>{
+          drift.currentTime=duration+delay+offset;
+          return Number(getComputedStyle(cloud).opacity)<.01;
+        });
+      });
     }));
-  }else assert.equal(await flight.evaluate(el=>el.getAnimations({subtree:true}).length),0);
+  }else assert.equal(await sky.evaluate(el=>el.getAnimations({subtree:true}).length),0);
   await page.evaluate(()=>{
     const meter=document.querySelector('.loading-meter');
     window.progressLog=[0];
@@ -286,6 +306,26 @@ async function verify(browser,entry,reduce){
   await tap('accept');
   await current('journey');
   assert.deepEqual(await page.evaluate(()=>actions),['start']);
+  // 气球从箱盖后升起，切入循环时保持相同位置。减少动态效果时直接展示原位。
+  const balloon=page.locator('.journey .balloon');
+  if(reduce)assert.equal(await balloon.evaluate(el=>el.getAnimations().length),0);
+  else assert(await balloon.evaluate(el=>{
+    const animations=el.getAnimations();
+    const rise=animations.find(a=>a.animationName==='balloon-rise');
+    const drift=animations.find(a=>a.animationName==='drift');
+    if(!rise||!drift||getComputedStyle(el.parentElement).clipPath==='none')return false;
+    const {delay,duration}=rise.effect.getTiming(),end=delay+duration;
+    if(end!==drift.effect.getTiming().delay||drift.effect.getTiming().iterations!==Infinity)return false;
+    for(const a of animations)a.pause();
+    const at=t=>{
+      for(const a of animations)a.currentTime=t;
+      return el.getBoundingClientRect();
+    };
+    const frame=el.parentElement.getBoundingClientRect(),rim=frame.top+frame.height*499/1536;
+    const start=at(0),mid=at(delay+duration*.35),last=at(end-1),first=at(end+1);
+    return start.top>rim&&mid.top<rim&&mid.bottom>rim&&first.bottom<rim&&
+      Math.abs(last.top-first.top)<.1&&Math.abs(last.left-first.left)<.1&&at(end+3000).top<first.top;
+  }));
   await page.keyboard.press('ArrowDown');
   await current('cover');
   await page.waitForSelector('#mount > .page:only-child');
@@ -362,6 +402,25 @@ async function entrance(browser,url){
     const [,,ready,start,early,mid,end]=info;
     assert(ready&&start===0&&early>0&&early<.65&&early<mid&&mid<end&&end>.95,JSON.stringify(info));
   };
+  // 两朵云从相对的画面外侧入场，结束后内层仍持续漂移。
+  const checkClouds=async()=>assert(await page.evaluate(()=>{
+    const clouds=[...state.page.querySelectorAll('.sky > .prop,.bill-sky > .mist')];
+    const frame=state.page.getBoundingClientRect();
+    return clouds.length===2&&clouds.every((el,i)=>{
+      const img=el.querySelector('img');
+      const enter=el.getAnimations().find(a=>a.animationName==='cloud-enter');
+      if(!enter||!img.getAnimations().some(a=>a.effect.getTiming().iterations===Infinity))return false;
+      const {delay,duration}=enter.effect.getTiming();
+      enter.pause();
+      const at=f=>{
+        enter.currentTime=delay+f*duration;
+        return img.getBoundingClientRect();
+      };
+      const start=at(0),mid=at(.5),end=at(1);
+      return i ? start.left>frame.right&&mid.left<frame.right&&end.left<mid.left
+               : start.right<frame.left&&mid.right>frame.left&&end.right>mid.right;
+    });
+  }));
   // 只延迟页面新建的节点，离屏缓存仍完整。旧页应保留到新节点就绪。
   async function hold(selector){
     await page.evaluate(sel=>{
@@ -385,8 +444,10 @@ async function entrance(browser,url){
   await page.evaluate(()=>{$('.cover-consent input').click();$('.cover-start').click()});
   await current('journey');
   requests.length=0;
+  await checkClouds();
   await check('.stage');
   await next('total');
+  await checkClouds();
   await check('.stage');await check('.paper-tray');
   await choose(1);await current('station');await check('.stage');
   await page.keyboard.press('ArrowUp');
@@ -401,8 +462,14 @@ async function entrance(browser,url){
   assert(await page.evaluate(()=>state.kind==='rhythm'&&!mount.querySelector('.monthly')));
   await page.keyboard.press('ArrowDown');await current('monthly');
   for(const i of [1,0,2,3]){
-    if(i!==1)await choose(i,'[aria-label="充电峰值季节"] button');
+    if(i!==1)await choose(i,'[aria-label="花费最高月份所属季节"] button');
     assert.equal(await page.evaluate(()=>state.page.dataset.season),['spring','summer','autumn','winter'][i]);
+    const month=[4,8,10,12][i];
+    assert.deepEqual(await page.evaluate(()=>[
+      state.page.querySelector('.monthly-row.high').getAttribute('aria-label'),
+      state.page.querySelector('.monthly-lead').textContent,
+      state.page.querySelector('.monthly-peak').textContent
+    ]),[month+'月充电花费432元',month+'月充电花费最高','432元']);
     await check('.coast');
   }
   await next('rhythm');
