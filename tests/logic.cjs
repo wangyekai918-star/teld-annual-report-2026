@@ -228,6 +228,24 @@ function scene(ctx,title){
   console.log('通过会员节省门槛、PLUS 与黑钻合计、单一会员及调试场景检查');
 }
 
+// P9 分享环境。小程序优先于设备系统，显式参数用于调试及宿主接入。
+{
+  const detect=(ua,override)=>{
+    const ctx={window:{navigator:{userAgent:ua}}};
+    vm.runInNewContext(section('P9 分享海报'),ctx);
+    return ctx.detectSharePlatform(override);
+  };
+  for(const system of ['OpenHarmony','HarmonyOS','Phone; OHOS 5.0']){
+    assert.equal(detect(system),'harmony');
+    assert.equal(detect(system+' MicroMessenger miniProgram'),'wechat');
+    assert.equal(detect(system+' AlipayClient MiniProgram'),'alipay');
+    assert.equal(detect(system,'app'),'app');
+  }
+  assert.equal(detect('Android 14'),'app');
+  assert.equal(detect('iPhone'),'app');
+  assert.equal(detect('Android','harmony'),'harmony');
+}
+
 // P9 充电人格
 {
   const totalData={cost:1864.2,kwh:2486,count:126,saved:328.6};

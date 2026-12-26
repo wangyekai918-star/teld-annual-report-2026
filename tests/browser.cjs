@@ -4,7 +4,7 @@ const fs=require('node:fs'),path=require('node:path'),http=require('node:http');
 const {chromium,webkit}=require('playwright');
 const dir=path.resolve(__dirname,'..');
 const mime={'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json',
-  '.woff2':'font/woff2','.svg':'image/svg+xml','.webp':'image/webp','.jpg':'image/jpeg'};
+  '.png':'image/png','.woff2':'font/woff2','.svg':'image/svg+xml','.webp':'image/webp','.jpg':'image/jpeg'};
 const server=http.createServer((req,res)=>{
   const pathname=new URL(req.url,'http://localhost').pathname;
   const file=path.resolve(dir, pathname==='/'?'index.html':'.'+pathname);
@@ -187,17 +187,25 @@ async function consent(browser,url,query,destination,fault){
       await current(name);
       await page.waitForTimeout(120);
     }
-    // 分享按钮留给 App 接入，网页点击不得触发分享、弹窗或翻页。
+    // 先预览，再点渠道向宿主派发分享。关闭预览不翻页。
     await page.evaluate(()=>{
       window.actionLog=[];
-      document.addEventListener('bill-action',e=>actionLog.push(e.detail.action));
+      document.addEventListener('bill-action',e=>{
+        actionLog.push(e.detail.action);
+        if(e.detail.action==='share'){e.preventDefault();window.shared=e.detail;}
+      });
     });
     await page.tap('.p9-share');
-    assert(await page.evaluate(()=>state.kind==='personality'&&!$('.p9-share').onclick&&
-      !$('.p9-poster')&&!$('dialog[open]')&&!actionLog.length));
+    await page.waitForSelector('.p9-share-modal[open] .p9-poster:visible');
+    assert(await page.evaluate(()=>state.kind==='personality'&&!actionLog.length&&
+      $('.p9-poster').naturalWidth===1125&&$('.p9-poster').naturalHeight===2376&&!$('.p9-share-tip').hidden));
+    await page.tap('[data-channel=wechat]');
+    assert(await page.evaluate(()=>shared.platform==='app'&&shared.channel==='wechat'&&shared.image.type==='image/png'));
+    await page.tap('.p9-share-close');
+    await page.waitForSelector('.p9-share-modal[open]',{state:'detached'});
     await page.tap('.p9-replay');
     await current('journey');
-    assert.deepEqual(await page.evaluate(()=>actionLog),['replay']);
+    assert.deepEqual(await page.evaluate(()=>actionLog),['share','replay']);
     await page.keyboard.press('ArrowDown');
     await current('cover');
     await tap('start');
@@ -590,6 +598,104 @@ async function entrance(browser,url){
   console.log('通过全页主视觉渐显、四季和时段、慢解码与快滑、勋章落章顺序、详情收回及短屏滚动，翻页请求为 0');
 }
 
+async function sharePreview(browser,url){
+  const page=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:375,height:812},reducedMotion:'reduce'});
+  const errors=[],requests=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(url+'?page=personality&badgeCount=8&digits=long&platform=wechat');
+  await page.tap('.cover-consent');await page.tap('.cover-start');
+  await page.waitForSelector('#app[data-page=personality]:not([aria-busy]) .p9-share');
+  page.on('request',req=>{if(/^https?:/.test(req.url()))requests.push(req.url())});
+  await page.evaluate(()=>{
+    window.dispatched=[];
+    // 模拟浏览器不支持文件分享，防止测试调起系统分享面板。
+    Object.defineProperty(navigator,'canShare',{configurable:true,value:()=>false});
+    document.addEventListener('bill-action',e=>{
+      if(e.detail.action!=='share')return;
+      if(e.detail.platform==='app'&&e.detail.channel==='wechat')return;
+      e.preventDefault();
+      dispatched.push([e.detail.platform,e.detail.channel,e.detail.image.type]);
+    });
+  });
+  const select=async label=>{
+    await page.tap('.debug-toggle');
+    await page.locator('.p9-platforms').getByText(label,{exact:true}).tap();
+    await page.waitForSelector('#scene-options',{state:'hidden'});
+  };
+  const show=async(platform,channels,height)=>{
+    await page.tap('.p9-share');
+    await page.waitForSelector('.p9-share-modal[open] .p9-poster:visible');
+    assert.deepEqual(await page.locator('.p9-channels button:visible').allTextContents(),channels);
+    const result=await page.evaluate(()=>{
+      const img=$('.p9-poster'),sheet=$('.p9-share-sheet'),tip=$('.p9-share-tip');
+      const box=img.getBoundingClientRect(),bubble=tip.getBoundingClientRect();
+      const bottom=sheet.hidden?innerHeight:sheet.getBoundingClientRect().top;
+      return [$('.p9-share-modal').dataset.platform,img.naturalWidth,img.naturalHeight,
+        box.top>=0&&box.bottom<bubble.top&&bubble.bottom<bottom,
+        sheet.hidden,tip.innerText.trim(),getComputedStyle(img).pointerEvents];
+    });
+    assert.deepEqual(result,[platform,1125,height,true,platform==='alipay','长按保存图片','auto']);
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.locator('.p9-share-modal[open]').count(),1);
+  };
+  // 微信小程序只显示单个入口。海报高度由勋章行数决定，与视口高度无关。
+  await show('wechat',['分享至'],2496);
+  await page.tap('[data-channel="wechat-share"]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.p9-share-modal[open]',{state:'detached'});
+  await page.setViewportSize({width:320,height:568});
+  await select('支付宝小程序');
+  await page.evaluate(()=>{state.scroller.scrollTop=state.scroller.scrollHeight});
+  const scroll=await page.evaluate(()=>state.scroller.scrollTop);
+  // 支付宝导出的 3 倍图直接在品牌胶囊下方结束，不保留 93px 扫码区。
+  await show('alipay',[],2496-93*3);
+  assert.doesNotMatch(await page.locator('.p9-poster').getAttribute('alt'),/微信|扫码|扫一扫/);
+  await page.tap('.p9-poster');
+  assert(await page.isVisible('.p9-share-tip'));
+  await page.touchscreen.tap(9,180);
+  await page.waitForSelector('.p9-share-modal[open]',{state:'detached'});
+  assert(await page.evaluate(top=>state.scroller.scrollTop===top&&!$('.p9-poster').hasAttribute('src'),scroll));
+  // 鸿蒙只拉起抽屉，不创建预览 URL，两个渠道仍可取得同一份 PNG。
+  await select('鸿蒙');
+  await page.tap('.p9-share');
+  await page.waitForSelector('.p9-share-modal[open] [data-channel=wechat]:enabled');
+  assert(await page.evaluate(()=>$('.p9-poster-stage').hidden&&!$('.p9-poster').hasAttribute('src')&&
+    $('.p9-share-tip').hidden&&Math.abs($('.p9-share-sheet').getBoundingClientRect().bottom-innerHeight)<1));
+  assert.deepEqual(await page.locator('.p9-channels button:visible').allTextContents(),['微信好友','朋友圈']);
+  await page.tap('[data-channel=wechat]');
+  await page.tap('[data-channel=moments]');
+  await page.tap('.p9-share-close');
+  // 鸿蒙没有预览区，合成失败时仍能看到原因并正常关闭。
+  await page.evaluate(()=>{
+    const proto=HTMLCanvasElement.prototype,original=proto.toBlob;
+    proto.toBlob=function(cb){proto.toBlob=original;cb(null)};
+  });
+  await page.tap('.p9-share');
+  await page.waitForSelector('.p9-share-status:visible');
+  assert(await page.evaluate(()=>$('.p9-poster').hidden&&$('.p9-share-tip').hidden&&$('[data-channel=wechat]').disabled));
+  await page.tap('.p9-share-close');
+  await select('App');
+  await page.tap('.debug-toggle');
+  await page.evaluate(()=>{
+    for(let i=0;i<8;i++)$('[aria-label="减少勋章"]').click();
+    $('.debug-toggle').click();
+  });
+  await show('app',['微信好友','朋友圈'],2046);
+  await page.tap('[data-channel=wechat]');
+  assert(await page.evaluate(()=>!$('.p9-share-tip').hidden&&!$('.p9-share-status').textContent));
+  await page.tap('[data-channel="moments"]');
+  assert(await page.evaluate(()=>!$('.p9-share-tip').hidden&&!$('.p9-share-status').textContent));
+  await page.tap('.p9-share-close');
+  assert.deepEqual(await page.evaluate(()=>dispatched),[
+    ['wechat','wechat-share','image/png'],['harmony','wechat','image/png'],
+    ['harmony','moments','image/png'],['app','moments','image/png']
+  ]);
+  assert.deepEqual(requests,[]);
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log('通过四种分享环境、常驻气泡、鸿蒙抽屉、短屏、长数字、渠道事件、返回及图片释放');
+}
+
 (async()=>{
   let browser;
   try{
@@ -603,6 +709,7 @@ async function entrance(browser,url){
     await consent(browser,url,'?page=personality&type=7','personality','asset');
     await consent(browser,url,'?page=total&scene=empty','station','data');
     await consent(browser,url,'?level=1','carbon','module');
+    await sharePreview(browser,url);
     await verify(browser,url,true);
     await verify(browser,url,false);
     console.log('通过封面授权、抽屉、电流、重播和减少动态效果检查');

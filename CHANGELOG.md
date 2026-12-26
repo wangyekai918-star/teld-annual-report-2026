@@ -1,5 +1,20 @@
 # 版本说明
 
+## 2026-12-26 · 充电人格分享海报
+
+点击末页「分享」后，在本机生成 3 倍 PNG 海报。海报包含当前人格、年度数据和全部已点亮的勋章。即使短屏上只能看到一部分卡片，导出的图片也保留完整内容。
+
+| 预览环境 | 海报与分享方式 |
+| --- | --- |
+| [iOS、安卓 App](https://wangyekai918-star.github.io/teld-annual-report-2026/?page=personality&platform=app) | 预览带二维码的海报，抽屉提供「微信好友」和「朋友圈」 |
+| [鸿蒙 App](https://wangyekai918-star.github.io/teld-annual-report-2026/?page=personality&platform=harmony) | 只显示「微信好友」和「朋友圈」抽屉，后台生成海报，不提示长按保存 |
+| [微信小程序](https://wangyekai918-star.github.io/teld-annual-report-2026/?page=personality&platform=wechat) | 预览带二维码的海报，抽屉只显示「分享至」 |
+| [支付宝小程序](https://wangyekai918-star.github.io/teld-annual-report-2026/?page=personality&platform=alipay) | 只预览海报，移除底部白色扫码区，不显示抽屉 |
+
+预览海报时，图片下方常驻「长按保存图片」胶囊气泡，采用实心手指图标和圆润的小箭头。提示不写入保存的图片。关闭预览后回到原来的滚动位置。
+
+右上角「···」可切换四种分享环境。二维码暂指向年度报告预览封面，指定渠道的实际发送由 App 或小程序接入。
+
 ## 2026-12-23 · 加载页热气球浮动
 
 适用于手机浏览器、桌面竖屏预览和 App WebView。

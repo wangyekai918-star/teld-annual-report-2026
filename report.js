@@ -131,6 +131,11 @@ const reportImages=[
   ['p9-replay','personality/replay.svg',852],
   ['p9-roads','personality/roads.svg',1424],
   ['p9-share','personality/share.svg',1200],
+  ['p9-share-close','personality/share-close.svg',792],
+  ['p9-wechat','personality/wechat.svg',2710],
+  ['p9-moments','personality/moments.svg',2281],
+  ['p9-wechat-share','personality/wechat-share.svg',1189],
+  ['p9-report-qr','personality/report-qr.png',557],
   ['p9-spotlights','personality/spotlights.svg',7090],
   ['p9-title1','personality/title1.svg',15097],
   ['p9-title2','personality/title2.svg',10975],
@@ -3146,7 +3151,20 @@ export function createReport(){
           tabs.append(p9Button(label,()=>{group=i;sync()}));
           types.append(p9Button('',()=>{this.selected=group*4+i;select()}));
         });
-        sync();panel.append(menu);
+        sync();
+        const channels=document.createElement('div');
+        channels.className='p9-platforms';
+        channels.setAttribute('role','group');
+        channels.setAttribute('aria-label','分享环境');
+        for(const [id,label] of [['app','App'],['harmony','鸿蒙'],['wechat','微信小程序'],['alipay','支付宝小程序']]){
+          const button=p9Button(label,()=>{
+            sharePlatform=id;
+            select();
+          });
+          button.setAttribute('aria-pressed',String(id===detectSharePlatform(sharePlatform)));
+          channels.append(button);
+        }
+        menu.append(channels);panel.append(menu);
       }
     };
     return preview;
@@ -3180,6 +3198,7 @@ export function createReport(){
     enableCardScroll(s);
     const act=action=>page.dispatchEvent(new CustomEvent('bill-action',{bubbles:true,cancelable:true,detail:{action}}));
     q('.p9-replay').onclick=()=>{if(act('replay'))show(firstReport,-1)};
+    setupPosterShare(s);
     return s;
   }
 
@@ -3189,6 +3208,8 @@ export function createReport(){
     const values=[data.cost,data.kwh,data.count,data.saved];
     s.counters=Array.from(page.querySelectorAll('.p9-stats .value'),(el,i)=>
       i===2?billCounter(el,values[i]):billAmountCounter(el,values[i]));
+    // 海报使用格式化终值，即使数字仍在滚动也不会截到中间帧。
+    s.posterValues=s.counters.map(field=>field.value);
     const maxEm=Math.max(...s.counters.slice(1).map(f=>f.em));
     const extra=clamp(Math.ceil(maxEm*14-53),0,38);
     page.style.setProperty('--p9-extra',extra+'px');
@@ -3364,9 +3385,191 @@ export function createReport(){
   }
   // #endregion
 
+  // #region P9 分享海报
+  function detectSharePlatform(override) {
+    if(['app','harmony','wechat','alipay'].includes(override))return override;
+    const ua=window.navigator.userAgent;
+    if(window.__wxjs_environment==='miniprogram'||/miniProgram\/wx|MicroMessenger.*miniProgram/i.test(ua))return 'wechat';
+    if(/AlipayClient/i.test(ua)&&(/MiniProgram/i.test(ua)||window.my?.getEnv))return 'alipay';
+    if(/HarmonyOS|OpenHarmony|\bOHOS\b/i.test(ua))return 'harmony';
+    return 'app';
+  }
+
+  // 按人格卡的 375px 逻辑画板绘制，不截取视口。未滚入屏幕的勋章也使用最终位置。
+  function renderSharePoster(s,withQR) {
+    const {geometry:g,theme:t,person,ids,index,posterValues,rows}=s;
+    const tone=index%4,footer=g.end+48;
+    // QR 图片自带白边，外侧再留等宽的上、右、下间距。
+    const qrSize=73,qrInset=10,footerHeight=withQR?qrSize+2*qrInset:0;
+    const canvas=document.createElement('canvas');
+    canvas.width=375*3;canvas.height=(footer+footerHeight)*3;
+    const ctx=canvas.getContext('2d');
+    ctx.scale(3,3);
+    function image(key,x,y,w,h){
+      ctx.drawImage(billLoader.bitmap('p9-'+key),x,y,w,h);
+    }
+    function text(value,x,y,size,color,align='center',weight=400,family='MiSans'){
+      ctx.font=weight+' '+size+'px '+family+', sans-serif';
+      ctx.fillStyle=color;ctx.textAlign=align;
+      ctx.fillText(value,x,y);
+    }
+    function gradient(y,end,stops){
+      const fill=ctx.createLinearGradient(0,y,0,end);
+      for(const [pos,color] of stops)fill.addColorStop(pos,color);
+      return fill;
+    }
+
+    ctx.fillStyle=gradient(0,footer,t.bg);
+    ctx.fillRect(0,0,375,footer);
+    image('roads',-25.95,-25.36,416.034,322.379);
+    const cut=g.copy+48,tail=g.stats-2;
+    ctx.fillStyle=gradient(g.strap+108,cut+2,[[0,t.body[0]],[.434,t.body[1]],[1,t.body[2]]]);
+    ctx.fillRect(15,g.strap+108,345,cut+2-g.strap-108);
+    ctx.fillStyle=gradient(tail,g.end,[[0,t.tail],[1,'#fff']]);
+    ctx.beginPath();
+    ctx.moveTo(15,tail);ctx.lineTo(360,tail);
+    ctx.arcTo(360,g.end,15,g.end,22.416);
+    ctx.arcTo(15,g.end,15,tail,22.416);
+    ctx.closePath();ctx.fill();
+    image('top'+tone,15,g.strap,345,110);
+    image('cut'+tone,15,cut,345,40);
+    image('kicker'+tone,60,g.heading,255,24);
+    image('title'+(index+1),40,g.title,295,101);
+    image('hero'+(index+1),(375-g.heroSize)/2,g.heroTop,g.heroSize,g.heroSize);
+    person.lines.forEach((line,i)=>text(line,187.5,g.copy+(index===2?3:0)+18+i*24,16,'#46484f'));
+
+    // 两栏宽度和长数字字号复用网页排版，金额与单位共用一条基线。
+    const px=name=>parseFloat(s.page.style.getPropertyValue('--p9-'+name));
+    const lead=px('lead'),small=px('detail-size'),extra=px('extra');
+    const divider=190.5-extra*.66,center=110.5-extra*.4;
+    const right=divider+145+extra*.8;
+    ctx.fillStyle=t.divider;ctx.fillRect(Math.round(divider),g.stats+11,1,53);
+    text('全年花费',center,g.stats+25,14,t.ink,'center',600);
+    ctx.font='400 '+lead+'px num, MiSans';
+    const amountWidth=ctx.measureText(posterValues[0]).width;
+    text(posterValues[0],center-8.5,g.stats+60,lead,t.accent,'center',400,'num, MiSans');
+    text('元',center+amountWidth/2-4.5,g.stats+60,13,t.ink,'left',600);
+    ['充电度数','充电次数','累计省钱'].forEach((name,i)=>{
+      const y=g.stats+18+25*i;
+      text(name,divider+21-extra*.2,y,12.5,t.label,'left');
+      text(posterValues[i+1],right-16,y,small,t.number,'right',400,'num, MiSans');
+      text(['度','次','元'][i],right-6.5,y,11.5,t.unit);
+    });
+    if(rows){
+      image('awards'+tone,(375-g.awardWidth)/2,g.badgeY+(28.8-g.awardHeight)/2,g.awardWidth,g.awardHeight);
+      ids.forEach((id,i)=>{
+        const row=Math.floor(i/4),num=Math.min(4,ids.length-row*4);
+        const x=187.5+(i%4-(num-1)/2)*77,y=g.badgeY+34+80*row;
+        image('medal'+id,x-28,y,56,56);
+        text(personalityBadges[id-1].name,x,y+68,12,'#565864');
+      });
+    }
+    image('brand',107,g.end+8,162,24);
+    if(withQR){
+      ctx.fillStyle='#fff';ctx.fillRect(0,footer,375,footerHeight);
+      text('使用微信扫一扫',20,footer+37,17,'#6f7173','left');
+      text('查看你的年度充电报告',20,footer+68,18,'#181818','left',600);
+      ctx.imageSmoothingEnabled=false;
+      image('report-qr',375-qrInset-qrSize,footer+qrInset,qrSize,qrSize);
+    }
+    return new Promise((resolve,reject)=>canvas.toBlob(blob=>{
+      canvas.width=0;
+      if(blob)resolve(blob);else reject(new Error('海报生成失败'));
+    },'image/png'));
+  }
+
+  function setupPosterShare(s){
+    const {q,page}=s,dialog=q('.p9-share-modal'),poster=q('.p9-poster');
+    const stage=q('.p9-poster-stage');
+    const mask=q('.p9-share-mask'),sheet=q('.p9-share-sheet'),tip=q('.p9-share-tip');
+    const status=q('.p9-share-status'),close=q('.p9-share-close'),trigger=q('.p9-share');
+    const channels=Array.from(dialog.querySelectorAll('[data-channel]'));
+    let current=null;
+    close.querySelector('img').src=p9Image('share-close');
+    for(const button of channels){
+      const channel=button.dataset.channel;
+      button.querySelector('img').src=p9Image(channel);
+      button.onclick=async()=>{
+        const job=current;
+        if(!job?.blob||job.closing||job.busy)return;
+        // 宿主同步 preventDefault() 即接管分享，不上传图片，也不把个人数据写入二维码。
+        const detail={action:'share',channel,platform:job.platform,image:job.blob};
+        if(!page.dispatchEvent(new CustomEvent('bill-action',{bubbles:true,cancelable:true,detail})))return;
+        if(!navigator.share||!navigator.canShare)return;
+        job.busy=true;
+        try{
+          const files=[new File([job.blob],'2026年度充电报告.png',{type:'image/png'})];
+          if(navigator.canShare({files}))await navigator.share({files});
+        }catch(error){
+          if(error.name!=='AbortError')console.warn('系统分享不可用',error.name);
+        }finally{job.busy=false}
+      };
+    }
+    async function dismiss(){
+      const job=current;
+      if(!job||job.closing)return;
+      job.closing=true;
+      clearTimeout(job.timer);
+      if(!reduce&&dialog.animate){
+        const fade=dialog.animate([{opacity:1},{opacity:0}],{duration:180,fill:'forwards'});
+        sheet.animate([{transform:'none'},{transform:'translateY(100%)'}],{duration:180,easing:'ease-in',fill:'forwards'});
+        await fade.finished.catch(()=>{});
+      }
+      dialog.close();
+      dialog.getAnimations({subtree:true}).forEach(a=>a.cancel());
+      poster.hidden=true;poster.removeAttribute('src');
+      if(job.url)URL.revokeObjectURL(job.url);
+      current=null;
+      trigger.focus({preventScroll:true});
+    }
+    mask.onclick=close.onclick=dismiss;
+    dialog.oncancel=e=>{e.preventDefault();dismiss()};
+    trigger.onclick=async()=>{
+      if(current||state!==s||pending)return;
+      pointer=null;
+      const job=current={platform:detectSharePlatform(sharePlatform)};
+      const alipay=job.platform==='alipay',drawerOnly=job.platform==='harmony';
+      dialog.dataset.platform=job.platform;
+      sheet.hidden=alipay;stage.hidden=drawerOnly;tip.hidden=true;
+      for(const button of channels){
+        button.hidden=alipay||(button.dataset.channel==='wechat-share')!==(job.platform==='wechat');
+        button.disabled=true;
+      }
+      status.textContent='';
+      if(!drawerOnly)job.timer=setTimeout(()=>{status.textContent='正在生成图片'},300);
+      poster.alt=s.person.name+(alipay?'，年度充电报告':'，使用微信扫一扫，查看你的年度充电报告');
+      dialog.showModal();
+      (alipay?mask:close).focus({preventScroll:true});
+      try{
+        const blob=await renderSharePoster(s,!alipay);
+        if(job!==current||job.closing)return;
+        // 鸿蒙只把海报交给分享渠道，不挂载预览图，也不显示长按提示。
+        if(!drawerOnly){
+          job.url=URL.createObjectURL(blob);
+          poster.src=job.url;
+          await poster.decode();
+          if(job!==current||job.closing)return;
+          poster.hidden=tip.hidden=false;
+        }
+        clearTimeout(job.timer);
+        status.textContent='';
+        job.blob=blob;
+        channels.forEach(button=>button.disabled=false);
+      }catch{
+        clearTimeout(job.timer);
+        if(job===current&&!job.closing){
+          stage.hidden=false;
+          status.textContent='图片生成失败，请关闭后重试';
+        }
+      }
+    };
+  }
+  // #endregion
+
   // #region 路由、调试菜单与手势
   // 场景与数量逐页保留，超长适配跨页共用。兼容原有数字和站名预览链接。
   const query = new URLSearchParams(location.search);
+  let sharePlatform=query.get('platform');
   let longPreview = query.get('digits')==='long' || query.get('scene')==='long' || query.get('stations')==='long';
   // 示例数据由授权后的数据请求提供，其余场景示例也随内页代码延迟加载。
   const journeyData=companionData(billLoader.data.companion);

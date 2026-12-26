@@ -1590,3 +1590,79 @@ main[data-page="personality"] #scene-options .debug-long { margin-bottom:5px; }
 .p9-back {position:absolute;top:calc(var(--dy) + 666 * var(--d));left:50%;transform:translateX(-50%);}
 @media(prefers-reduced-motion:reduce){.p9-dots button,.p9-dots button::before{transition:none}}
 /* #endregion */
+
+/* #region P9 分享预览 */
+#scene-options .p9-platforms {
+  display:grid; grid-template-columns:.6fr .6fr 1fr 1.16fr; gap:4px;
+  margin-top:11px; padding-top:11px; border-top:1px solid #e9edf2;
+}
+#scene-options .p9-platforms button { background:#f4f6f8; }
+#scene-options .p9-platforms [aria-pressed=true] { background:#e3f0ff; color:#075bc9; font-weight:600; }
+
+.p9-share-modal[open] {
+  --u:var(--p9-screen);
+  display:flex; flex-direction:column; align-items:stretch; justify-content:flex-end;
+  isolation:isolate; touch-action:manipulation; pointer-events:auto;
+}
+.p9-share-mask { position:absolute; inset:0; width:100%; height:100%; background:rgba(0,0,0,.62); }
+.p9-poster-stage {
+  position:relative; flex:1; min-height:0; display:flex; flex-direction:column;
+  justify-content:center; align-items:center; pointer-events:none;
+  --tip-height:36px; --tip-gap:14px;
+  margin:max(18px,var(--app-nav-bottom,env(safe-area-inset-top,0px))) 0 14px;
+}
+[data-platform=alipay] .p9-poster-stage { margin-bottom:max(20px,env(safe-area-inset-bottom,0px)); }
+.personality .p9-poster {
+  flex:none; width:auto; height:auto; max-width:78%; max-height:calc(100% - var(--tip-height) - var(--tip-gap));
+  border-radius:calc(16 * var(--u)); box-shadow:0 6px 26px #0002;
+  pointer-events:auto; touch-action:auto; -webkit-touch-callout:default;
+  user-select:auto; -webkit-user-select:auto;
+}
+.p9-share-tip {
+  --tip-color:rgba(0,0,0,.9);
+  position:relative; display:flex; align-items:center; justify-content:center; gap:7px;
+  flex:none; height:var(--tip-height); margin-top:var(--tip-gap); padding:0 14px;
+  background:var(--tip-color); color:#fff; font:400 14px/20px MiSans,sans-serif; border-radius:999px;
+}
+.p9-tip-tail {
+  position:absolute; bottom:100%; left:calc(50% - 10px); fill:var(--tip-color);
+}
+.p9-share-tip svg { flex:none; }
+.p9-share-status:not(:empty) {
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  white-space:nowrap; background:#000c; color:white; border-radius:10px;
+  padding:10px 16px; font:400 14px/20px MiSans,sans-serif;
+}
+.p9-share-sheet {
+  position:relative; flex:none; padding:calc(16 * var(--u));
+  padding-bottom:calc(16 * var(--u) + env(safe-area-inset-bottom,0px));
+  border-radius:calc(24 * var(--u)) calc(24 * var(--u)) 0 0;
+  background:white; color:#000;
+}
+.p9-share-sheet h2 { font:600 calc(18 * var(--u))/calc(24 * var(--u)) MiSans,sans-serif; }
+.p9-share-close {
+  display:grid; place-items:center; position:absolute;
+  right:calc(24 * var(--u) - 22px); top:calc(28 * var(--u) - 22px); width:44px; height:44px;
+}
+.p9-share-close img { width:calc(16 * var(--u)); height:calc(16 * var(--u)); }
+.p9-channels { display:flex; justify-content:center; gap:calc(106 * var(--u)); margin-top:calc(12 * var(--u)); }
+.p9-channels button {
+  width:calc(64 * var(--u)); display:flex; flex-direction:column; align-items:center;
+  gap:calc(8 * var(--u)); color:#6f7173; white-space:nowrap;
+  font:400 calc(14 * var(--u))/calc(19 * var(--u)) MiSans,sans-serif;
+}
+.p9-channels i { display:grid; place-items:center; width:100%; aspect-ratio:1; border-radius:50%; background:#f4f6f8; }
+.p9-channels button:active i { background:#e9edf0; }
+.p9-channels [data-channel=wechat] img { width:calc(28.3333 * var(--u)); height:calc(25.5 * var(--u)); }
+.p9-channels [data-channel=moments] img { width:calc(28 * var(--u)); height:calc(28 * var(--u)); }
+.p9-channels [data-channel=wechat-share] img { width:calc(34 * var(--u)); height:calc(34 * var(--u)); }
+.keyboard-nav .p9-share-sheet button:focus-visible { outline-color:#1f71d2; }
+@media (prefers-reduced-motion:no-preference) {
+  .p9-share-modal[open] .p9-share-mask { animation:share-dim .18s ease-out; }
+  .p9-share-modal[open] .p9-share-sheet { animation:share-sheet-in .32s cubic-bezier(.2,.8,.2,1); }
+  .p9-share-modal[open] .p9-poster,.p9-share-modal[open] .p9-share-tip { animation:share-picture-in .29s cubic-bezier(.2,.8,.2,1); }
+}
+@keyframes share-dim { from { opacity:0; } }
+@keyframes share-sheet-in { from { transform:translateY(100%); } }
+@keyframes share-picture-in { from { opacity:0;transform:translateY(10px) scale(.96); } }
+/* #endregion */
